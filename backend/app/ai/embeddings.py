@@ -6,6 +6,7 @@ downloaded, matching goes on without it.
 
 import hashlib
 import logging
+import os
 import shutil
 import tarfile
 import tempfile
@@ -73,9 +74,12 @@ def _load() -> tuple[Any, Any] | None:
         if _failed_at and time.monotonic() - _failed_at < RETRY_AFTER:
             return None
         try:
+            # By default the library reports its usage to Microsoft. Read when it is imported.
+            os.environ["ORT_DISABLE_TELEMETRY"] = "1"
             import onnxruntime
             from tokenizers import Tokenizer
 
+            onnxruntime.disable_telemetry_events()
             path = ensure_model()
             tokenizer = Tokenizer.from_file(str(path / "tokenizer.json"))
             tokenizer.enable_truncation(MAX_TOKENS)
