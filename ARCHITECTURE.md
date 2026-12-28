@@ -9,7 +9,7 @@ Browser ── Next.js (port 3000) ── /api/* ──> FastAPI (port 8000) ─
                                                    ├── Redis (rate limits)
                                                    ├── File storage (disk or S3)
                                                    ├── Email (SMTP or Resend)
-                                                   ├── Claude API (resumes, job requirements, reviews)
+                                                   ├── Claude API (reading, reviews, wording of resumes)
                                                    ├── Public job boards (Greenhouse, Lever, ...)
                                                    ├── Government sponsor registers (GB, NL)
                                                    └── Embedding model (runs in the API process)
@@ -28,7 +28,7 @@ backend/
   app/schemas/     Pydantic input and output
   app/ai/          the one way to call Claude, and local embeddings
   app/connectors/  one class per job platform, and the guarded HTTP client
-  app/services/    business logic: auth, profile, resume/, discovery/, matching/, visa/, email/, storage, account
+  app/services/    business logic: auth, profile, resume/, discovery/, matching/, tailoring/, visa/, email/, storage, account
   app/api/         HTTP routes, kept thin
   alembic/         migrations
   tests/           run against real PostgreSQL and Redis
@@ -107,6 +107,16 @@ address, date and confidence.
 name, contact details, nationality or visa situation. Quotes from the profile that do not occur in it are
 dropped. Embeddings are computed on the server; the model file is checked against a fixed SHA-256.
 
+**A tailored resume is a resume of its own.** `resumes.is_tailored` and `job_id` mark it. The original is
+never changed, and `shortlisted_jobs.resume_version_id` points at one unchangeable version, set only by the
+user's approval. The approval names the revision that was on the screen, so a proposal that changed in the
+meantime is refused. Editing the resume later does not change what is approved.
+
+**Suggested texts are checked by code.** `tailoring/checks.py` refuses a rewrite with a number, skill, name or
+word that its original does not have, apart from listed synonyms and words without content, and one that drops a
+modest word such as "helped". Order is decided by rules and only rearranges. The user's own wording is
+allowed, with a note of what is new.
+
 **Outbound requests.** Careers pages can be any address, so the client allows only https on public
 hosts, connects to the address it checked, checks every redirect again, honours robots.txt, and limits
 size and time. Behind an outbound proxy, the proxy resolves names and has to block internal ones.
@@ -154,6 +164,13 @@ Built in Phase 3:
 | `visa_evidence` | belongs to a company, and optionally to one job, which keeps the two levels apart |
 | `sponsor_registers`, `registered_sponsors` | the latest copy of each register, with publication date |
 
+Built in Phase 4:
+
+| Table | Key columns and rules |
+|---|---|
+| `shortlisted_jobs` | one per user and job; choice, status, encrypted suggestions, approved resume version |
+| `resumes`, `resume_versions` | new columns `is_tailored`, `job_id` and `based_on_version_id` |
+
 Primary keys are UUIDs. All other user-owned rows are deleted with the user by foreign keys.
 
 **Planned**, one migration per phase:
@@ -175,6 +192,7 @@ Routes, all under `/api` (details in `docs/openapi.json`):
 | Resumes | `GET` and `POST /resumes`; `GET`, `PATCH` and `DELETE /resumes/{id}`; `POST /resumes/{id}/file`; `PUT /resumes/{id}/content`; `GET /resumes/{id}/versions/{n}`; `POST .../parse`, `.../apply-to-profile`; `GET .../download?format=original\|pdf\|docx` |
 | Companies | `GET` and `POST /companies`; `PATCH` and `DELETE /companies/{id}`; `POST .../retry`, `.../choose` |
 | Jobs | `GET /jobs`, `/jobs/{id}`, `/jobs/summary`, `/jobs/countries`; `POST /jobs/score`, `/jobs/{id}/review` |
+| Job resumes | `GET /shortlist`; `PUT` and `DELETE /jobs/{id}/shortlist`; `GET`, `PUT` and `PATCH /jobs/{id}/resume`; `POST .../approve`, `.../approve-version`; `GET .../draft?format=pdf\|docx` |
 | Visa | `GET /visa` |
 | Discovery | `GET` and `POST /discovery-runs` |
 | Account | `GET /account/export`; `POST /account/delete` |

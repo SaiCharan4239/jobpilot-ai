@@ -129,6 +129,11 @@ function Jobs() {
             checked={params.get("with_salary") === "true"}
             onChange={(e) => set("with_salary", e.target.checked ? "true" : "")}
           />
+          <Check
+            label="On my shortlist"
+            checked={params.get("shortlisted") === "true"}
+            onChange={(e) => set("shortlisted", e.target.checked ? "true" : "")}
+          />
           {filtered && (
             <Button variant="ghost" size="sm" onClick={() => show("")}>
               Clear filters

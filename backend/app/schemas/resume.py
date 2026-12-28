@@ -63,7 +63,7 @@ class ResumeContent(Strict):
 class ResumeVersionOut(Strict):
     id: uuid.UUID
     version_no: int
-    source: Literal["upload", "edit"]
+    source: Literal["upload", "edit", "tailored"]
     filename: str | None
     size_bytes: int | None
     parse_status: Literal["pending", "done", "failed"]
@@ -81,13 +81,22 @@ class ResumeOut(Strict):
     id: uuid.UUID
     title: str
     is_primary: bool
+    is_tailored: bool
+    job_id: uuid.UUID | None = Field(description="The job that a tailored resume is for")
     created_at: datetime
     updated_at: datetime
     latest: ResumeVersionOut
 
 
+class BasedOn(Strict):
+    resume_id: uuid.UUID
+    title: str
+    version_no: int
+
+
 class ResumeDetail(ResumeOut):
     versions: list[ResumeVersionOut]
+    based_on: BasedOn | None = Field(description="Source of the latest tailored version")
 
 
 class ResumeUpdate(Strict):

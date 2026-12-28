@@ -4,13 +4,13 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import PurePath
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.core.errors import ApiError, not_found
-from app.models import Resume, ResumeVersion, User
+from app.models import Resume, ResumeVersion, ShortlistedJob, User
 from app.schemas.resume import ResumeContent, ResumeUpdate
 from app.services import audit
 from app.services.resume.extract import ExtractionError, detect_type
@@ -94,7 +94,8 @@ def create_resume(
     limit = get_settings().resumes_per_user
     # Lock the user row, so two uploads at once cannot both become primary or pass the limit.
     db.execute(select(User.id).where(User.id == user_id).with_for_update())
-    count = db.scalar(select(func.count()).where(Resume.user_id == user_id)) or 0
+    own = select(func.count()).where(Resume.user_id == user_id, ~Resume.is_tailored)
+    count = db.scalar(own) or 0
     if count >= limit:
         raise ApiError(409, "too_many_resumes", f"You can keep up to {limit} resumes.")
     name = (title or "").strip() or PurePath(filename).stem.strip() or "Resume"
@@ -111,6 +112,8 @@ def replace_file(
 ) -> tuple[Resume, ResumeVersion]:
     """Add a new file as the next version. Earlier originals are kept."""
     resume = get_resume(db, user_id, resume_id, lock=True)
+    if resume.is_tailored:
+        raise ApiError(409, "tailored_resume", "A tailored resume cannot get a new file.")
     number = resume.versions[-1].version_no + 1
     version = _add_upload(db, resume, number, filename, data)
     audit.record(db, "resume.replaced", user_id, resume_id=str(resume.id), version=number)
@@ -158,6 +161,8 @@ def update_resume(
     resume = get_resume(db, user_id, resume_id)
     if change.title is not None:
         resume.title = change.title
+    if change.is_primary and resume.is_tailored:
+        raise ApiError(409, "tailored_resume", "A tailored resume cannot be the main one.")
     if change.is_primary and not resume.is_primary:
         db.execute(update(Resume).where(Resume.user_id == user_id).values(is_primary=False))
         resume.is_primary = True
@@ -166,17 +171,43 @@ def update_resume(
     return resume
 
 
+def _forget(db: Session, resume: Resume) -> None:
+    """Before a resume is deleted: jobs that use it need a new choice."""
+    ids = [v.id for v in resume.versions]
+    db.execute(
+        update(ShortlistedJob)
+        .where(
+            ShortlistedJob.user_id == resume.user_id,
+            or_(
+                ShortlistedJob.resume_version_id.in_(ids),
+                (ShortlistedJob.status != "approved") & ShortlistedJob.base_version_id.in_(ids),
+            ),
+        )
+        .values(
+            status="choose",
+            choice=None,
+            proposal=None,
+            resume_version_id=None,
+            base_version_id=None,
+            approved_at=None,
+            revision=ShortlistedJob.revision + 1,
+        )
+    )
+
+
 def delete_resume(db: Session, user_id: uuid.UUID, resume_id: uuid.UUID) -> None:
     db.execute(select(User.id).where(User.id == user_id).with_for_update())
     resume = get_resume(db, user_id, resume_id)
     keys = [v.storage_key for v in resume.versions if v.storage_key]
     was_primary = resume.is_primary
+    # Jobs that use this resume need a new choice.
+    _forget(db, resume)
     db.delete(resume)
     db.flush()
     if was_primary:
         successor = db.scalar(
             select(Resume)
-            .where(Resume.user_id == user_id)
+            .where(Resume.user_id == user_id, ~Resume.is_tailored)
             .order_by(Resume.created_at.desc())
             .limit(1)
         )

@@ -6,7 +6,7 @@ import useSWR from "swr";
 import { RouteLine, type Stop } from "@/components/route-line";
 import { Button } from "@/components/ui/button";
 import { LoadError, Loading, PageHeader } from "@/components/ui/page";
-import { errorMessage, fetcher, type JobSummary, type Resume } from "@/lib/api";
+import { errorMessage, fetcher, type JobSummary, type Resume, type ShortlistItem } from "@/lib/api";
 import { countryName } from "@/lib/reference";
 import { useProfile } from "@/lib/use-profile";
 import { formatDate } from "@/lib/utils";
@@ -17,7 +17,8 @@ export default function DashboardPage() {
   const profile = useProfile();
   const resumes = useSWR<Resume[]>("/resumes", fetcher);
   const jobs = useSWR<JobSummary>("/jobs/summary", fetcher);
-  const error = profile.error ?? resumes.error ?? jobs.error;
+  const shortlist = useSWR<ShortlistItem[]>("/shortlist", fetcher);
+  const error = profile.error ?? resumes.error ?? jobs.error ?? shortlist.error;
   if (error) {
     return (
       <LoadError
@@ -26,11 +27,12 @@ export default function DashboardPage() {
           void profile.mutate();
           void resumes.mutate();
           void jobs.mutate();
+          void shortlist.mutate();
         }}
       />
     );
   }
-  if (!profile.data || !resumes.data || !jobs.data) return <Loading />;
+  if (!profile.data || !resumes.data || !jobs.data || !shortlist.data) return <Loading />;
 
   const { profile: doc, preferences: prefs, completeness, version_no, updated_at } = profile.data;
   const open = (page: string) => completeness.missing.filter((m) => m.page === page).length;
@@ -47,6 +49,7 @@ export default function DashboardPage() {
     { label: "Complete profile", detail: count(open("profile")), done: !open("profile"), href: "/profile" },
     { label: "Set preferences", detail: count(open("preferences")), done: !open("preferences"), href: "/preferences" },
   ];
+  const waiting = shortlist.data.filter((s) => !s.closed && ["choose", "failed", "review"].includes(s.status));
   const first = completeness.missing[0];
   const name = doc.personal.full_name;
 
@@ -78,6 +81,28 @@ export default function DashboardPage() {
       <section aria-label="Setup progress" className="rounded-lg bg-muted p-5 sm:p-7">
         <RouteLine stops={stops} />
       </section>
+
+      {waiting.length > 0 && (
+        <section className="mt-10">
+          <h2 className="text-lg font-bold">Waiting for you</h2>
+          <ul className="mt-2 divide-y border-y">
+            {waiting.map((s) => (
+              <li key={s.job_id}>
+                <Link
+                  href={`/jobs/${s.job_id}${s.status === "review" ? "/resume" : ""}`}
+                  className="flex min-h-11 items-center justify-between gap-3 py-2 hover:text-primary"
+                >
+                  <span className="min-w-0">
+                    <span className="font-semibold">{s.status === "review" ? "Approve a resume" : "Choose a resume"}</span> for{" "}
+                    {s.title}, {s.company}
+                  </span>
+                  <ArrowRight className="size-4 shrink-0" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="mt-10 grid gap-10 md:grid-cols-2">
         <section>
@@ -134,8 +159,16 @@ export default function DashboardPage() {
               </dd>
             </div>
             <div>
+              <dt>Shortlisted jobs</dt>
+              <dd className="font-semibold tabular-nums">
+                <Link href="/jobs?shortlisted=true" className="underline underline-offset-4 hover:text-primary">
+                  {shortlist.data.filter((s) => !s.closed).length}
+                </Link>
+              </dd>
+            </div>
+            <div>
               <dt>Resumes</dt>
-              <dd className="font-semibold tabular-nums">{resumes.data.length}</dd>
+              <dd className="font-semibold tabular-nums">{resumes.data.filter((r) => !r.is_tailored).length}</dd>
             </div>
             <div>
               <dt>Target roles</dt>

@@ -77,12 +77,27 @@ Known limitations:
 - Skills are recognised from a list, mostly technical and business terms. Others are missed without Claude.
 - Scoring runs inside the API process until Phase 5. An interrupted one can be started again on the Jobs page.
 
-## Phase 4: Resume optimization (next)
+## Phase 4: Resume optimization (done)
 
-- [ ] Per-job choice: tailor, use existing, or preview changes
-- [ ] Tailoring with the grounding check, approve, reject or edit each change
+- [x] Shortlist, with an open task on the dashboard until a resume is settled
+- [x] Per-job choice: tailor, use the existing resume, or see the suggestions first
+- [x] Comparison with the job: keywords, skills only in the profile, missing skills, measurable results, format checks
+- [x] New order of skills, points and projects by rules; new summary and points by Claude when a key is set
+- [x] Check of every written text against the resume; accept, reject or rewrite each suggestion
+- [x] Approval of exactly what was shown, stored as a resume version of its own, with PDF and Word
+- [x] Later edits are used for the job only after a new approval; history of versions and the jobs they belong to
 
-## Phase 5: Scheduling and email
+Known limitations:
+
+- Writing with Claude is tested against a stand-in, not yet against the live API. The check of its texts is
+  strict, so useful suggestions may be left out too.
+- The check compares words. A summary could still combine true words from different jobs in a misleading way,
+  so the user sees every text next to the original before approving.
+- The strict word lists are English. For resumes in other languages, most new wordings are left out.
+- Format checks look at the content that was read, not at the layout of the uploaded file.
+- Project descriptions are reordered but not reworded.
+
+## Phase 5: Scheduling and email (next)
 
 - [ ] Celery and Beat, per-user schedules in the user's time zone; move resume reading there
 - [ ] Daily digest, including days without new jobs; immediate alerts; preferences; unsubscribe

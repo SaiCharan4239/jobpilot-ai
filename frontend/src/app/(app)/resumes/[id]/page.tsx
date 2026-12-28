@@ -207,20 +207,27 @@ export default function ResumePage({ params }: { params: Promise<{ id: string }>
         <ArrowLeft className="size-4" /> All resumes
       </Link>
       <PageHeader title={r.title}>
-        {!r.is_primary && (
+        {r.job_id && (
+          <Button asChild variant="outline">
+            <Link href={`/jobs/${r.job_id}`}>Open the job</Link>
+          </Button>
+        )}
+        {!r.is_primary && !r.is_tailored && (
           <Button variant="outline" onClick={() => void change({ is_primary: true }, "This is now your main resume")}>
             <Star /> Make main resume
           </Button>
         )}
-        <UploadButton
-          path={`${base}/file`}
-          label="Upload new file"
-          variant="outline"
-          onDone={(next) => {
-            show(next);
-            toast.success("New file added. The earlier one is kept.");
-          }}
-        />
+        {!r.is_tailored && (
+          <UploadButton
+            path={`${base}/file`}
+            label="Upload new file"
+            variant="outline"
+            onDone={(next) => {
+              show(next);
+              toast.success("New file added. The earlier one is kept.");
+            }}
+          />
+        )}
         <Confirm
           trigger={
             <Button variant="outline">
@@ -228,7 +235,7 @@ export default function ResumePage({ params }: { params: Promise<{ id: string }>
             </Button>
           }
           title={`Delete “${r.title}”?`}
-          description="This deletes every version, including the original files. It cannot be undone."
+          description={`This deletes every version${r.is_tailored ? "" : ", including the original files"}. Jobs that use it need a new choice. It cannot be undone.`}
           action="Delete resume"
           onConfirm={async () => {
             await api("DELETE", base);
@@ -253,7 +260,7 @@ export default function ResumePage({ params }: { params: Promise<{ id: string }>
           >
             {r.versions.map((x) => (
               <option key={x.version_no} value={x.version_no}>
-                {x.version_no}, {x.source === "upload" ? x.filename : "edited here"}, {formatDate(x.created_at, true)}
+                {x.version_no}, {x.source === "upload" ? x.filename : x.source === "tailored" ? "tailored to the job" : "edited here"}, {formatDate(x.created_at, true)}
               </option>
             ))}
           </select>
@@ -261,6 +268,20 @@ export default function ResumePage({ params }: { params: Promise<{ id: string }>
           {v?.size_bytes && <span className="text-sm text-muted-foreground">{formatSize(v.size_bytes)}</span>}
         </div>
         {v && <Downloads base={base} version={v} />}
+        {r.is_tailored && (
+          <p className="text-sm">
+            {r.based_on && (
+              <>
+                Made from{" "}
+                <Link href={`/resumes/${r.based_on.resume_id}`} className="font-semibold underline underline-offset-4">
+                  {r.based_on.title}
+                </Link>
+                , version {r.based_on.version_no}.{" "}
+              </>
+            )}
+            If you edit it here, approve the new version on the page of the job.
+          </p>
+        )}
       </div>
 
       {version.error && !v ? (
@@ -313,11 +334,15 @@ export default function ResumePage({ params }: { params: Promise<{ id: string }>
             )}
             <div className="mt-6 mb-2 flex flex-wrap items-center justify-between gap-3">
               <p className="max-w-prose text-muted-foreground">
-                {isLatest
+                {r.is_tailored
+                  ? "This is the resume you approved for one job. You can still edit it."
+                  : isLatest
                   ? "This is what we read from your resume. Correct anything that is wrong, then copy it to your profile."
                   : "You are looking at an earlier version. Saving a change to it makes a new latest version."}
               </p>
-              <ApplyDialog path={`${base}/versions/${v.version_no}/apply-to-profile`} content={v.content} disabled={dirty} />
+              {!r.is_tailored && (
+                <ApplyDialog path={`${base}/versions/${v.version_no}/apply-to-profile`} content={v.content} disabled={dirty} />
+              )}
             </div>
             <ContentEditor
               key={`${id}-${v.version_no}`}

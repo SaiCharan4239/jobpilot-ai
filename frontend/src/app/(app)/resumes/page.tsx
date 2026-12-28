@@ -15,6 +15,8 @@ export default function ResumesPage() {
   });
   if (error && !data) return <LoadError message={errorMessage(error)} retry={() => void mutate()} />;
   if (!data) return <Loading />;
+  const own = data.filter((r) => !r.is_tailored);
+  const tailored = data.filter((r) => r.is_tailored);
   const openNew = (resume: ResumeDetail) => {
     void mutate();
     router.push(`/resumes/${resume.id}`);
@@ -23,7 +25,7 @@ export default function ResumesPage() {
   return (
     <>
       <PageHeader title="Resumes" description="Your original files are kept exactly as you uploaded them.">
-        {data.length > 0 && <UploadButton path="/resumes" label="Upload resume" onDone={openNew} />}
+        {own.length > 0 && <UploadButton path="/resumes" label="Upload resume" onDone={openNew} />}
       </PageHeader>
       {data.length === 0 ? (
         <div className="grid justify-items-start gap-4 rounded-lg bg-muted p-6 sm:p-8">
@@ -38,26 +40,40 @@ export default function ResumesPage() {
           <p className="text-sm text-muted-foreground">PDF or Word (.docx), up to 5 MB</p>
         </div>
       ) : (
-        <ul className="divide-y border-y">
-          {data.map((r) => (
-            <li key={r.id}>
-              <Link href={`/resumes/${r.id}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-4 hover:bg-muted sm:px-3">
-                <div className="min-w-0">
-                  <p className="truncate font-bold">{r.title}</p>
-                  <p className="text-sm text-muted-foreground">
-                    Version {r.latest.version_no}, {formatDate(r.latest.created_at)}
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  {r.latest.parse_status === "pending" && <Badge>Reading</Badge>}
-                  {r.latest.parse_status === "failed" && <Badge tone="bad">Could not be read</Badge>}
-                  {r.is_primary && <Badge tone="primary">Main resume</Badge>}
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ResumeList items={own} />
+          {tailored.length > 0 && (
+            <section className="mt-10">
+              <h2 className="mb-2 text-lg font-bold">Made for a job</h2>
+              <ResumeList items={tailored} />
+            </section>
+          )}
+        </>
       )}
     </>
+  );
+}
+
+function ResumeList({ items }: { items: Resume[] }) {
+  return (
+    <ul className="divide-y border-y">
+      {items.map((r) => (
+        <li key={r.id}>
+          <Link href={`/resumes/${r.id}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-4 hover:bg-muted sm:px-3">
+            <div className="min-w-0">
+              <p className="truncate font-bold">{r.title}</p>
+              <p className="text-sm text-muted-foreground">
+                Version {r.latest.version_no}, {formatDate(r.latest.created_at)}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              {r.latest.parse_status === "pending" && <Badge>Reading</Badge>}
+              {r.latest.parse_status === "failed" && <Badge tone="bad">Could not be read</Badge>}
+              {r.is_primary && <Badge tone="primary">Main resume</Badge>}
+            </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

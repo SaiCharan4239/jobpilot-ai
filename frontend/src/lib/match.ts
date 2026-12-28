@@ -1,4 +1,4 @@
-import type { Eligibility, Evidence, Match, Sponsorship } from "./api";
+import type { Eligibility, Evidence, Job, Match, Sponsorship } from "./api";
 
 type Tone = "neutral" | "good" | "bad" | "primary";
 
@@ -14,6 +14,14 @@ export const ELIGIBILITY: Record<Eligibility, { label: string; tone: Tone }> = {
   needs_sponsorship: { label: "Open with a visa", tone: "good" },
   needs_verification: { label: "Check if you may apply", tone: "neutral" },
   not_eligible: { label: "Not open to you", tone: "bad" },
+};
+
+export const RESUME_STATUS: Record<NonNullable<Job["resume_status"]>, { label: string; tone: Tone }> = {
+  choose: { label: "Shortlisted", tone: "primary" },
+  pending: { label: "Resume in progress", tone: "primary" },
+  failed: { label: "Resume needs a new try", tone: "bad" },
+  review: { label: "Resume needs approval", tone: "primary" },
+  approved: { label: "Resume approved", tone: "good" },
 };
 
 export const CRITERIA: Record<Match["parts"][number]["criterion"], string> = {

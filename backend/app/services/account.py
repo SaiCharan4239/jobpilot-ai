@@ -8,7 +8,7 @@ import zipfile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import AuditLog, User, UserCompany
+from app.models import AuditLog, Job, ShortlistedJob, User, UserCompany
 from app.services import audit
 from app.services.profile import get_profile, list_versions
 from app.services.resume.service import list_resumes
@@ -31,6 +31,7 @@ def export(db: Session, user: User) -> bytes:
                     archive.writestr(path, get_store().load(v.storage_key))
                 versions.append(
                     {
+                        "id": v.id,
                         "version": v.version_no,
                         "source": v.source,
                         "created_at": v.created_at,
@@ -39,7 +40,12 @@ def export(db: Session, user: User) -> bytes:
                     }
                 )
             resumes.append(
-                {"title": resume.title, "is_primary": resume.is_primary, "versions": versions}
+                {
+                    "title": resume.title,
+                    "is_primary": resume.is_primary,
+                    "is_tailored": resume.is_tailored,
+                    "versions": versions,
+                }
             )
         data = {
             "account": {"email": user.email, "created_at": user.created_at},
@@ -65,6 +71,22 @@ def export(db: Session, user: User) -> bytes:
                     "monitoring": c.monitoring,
                 }
                 for c in db.scalars(select(UserCompany).where(UserCompany.user_id == user.id))
+            ],
+            "shortlist": [
+                {
+                    "job": job.title,
+                    "url": job.url,
+                    "choice": row.choice,
+                    "status": row.status,
+                    "suggestions": row.proposal,
+                    "resume_version_id": row.resume_version_id,
+                    "approved_at": row.approved_at,
+                }
+                for row, job in db.execute(
+                    select(ShortlistedJob, Job)
+                    .join(Job, Job.id == ShortlistedJob.job_id)
+                    .where(ShortlistedJob.user_id == user.id)
+                )
             ],
             "activity": [
                 {"at": row.created_at, "action": row.action, "details": row.details}

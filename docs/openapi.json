@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "JobPilot AI API",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "paths": {
     "/api/health": {
@@ -1556,6 +1556,564 @@
         }
       }
     },
+    "/api/shortlist": {
+      "get": {
+        "tags": [
+          "job resumes"
+        ],
+        "summary": "Shortlist",
+        "description": "Jobs on the shortlist, and which approved resume version each of them uses.",
+        "operationId": "shortlist_api_shortlist_get",
+        "parameters": [
+          {
+            "name": "jobpilot_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jobpilot Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShortlistOut"
+                  },
+                  "title": "Response Shortlist Api Shortlist Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}/shortlist": {
+      "put": {
+        "tags": [
+          "job resumes"
+        ],
+        "summary": "Add",
+        "operationId": "add_api_jobs__job_id__shortlist_put",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "jobpilot_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jobpilot Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "job resumes"
+        ],
+        "summary": "Remove",
+        "operationId": "remove_api_jobs__job_id__shortlist_delete",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "jobpilot_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jobpilot Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}/resume": {
+      "get": {
+        "tags": [
+          "job resumes"
+        ],
+        "summary": "Read",
+        "operationId": "read_api_jobs__job_id__resume_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "jobpilot_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jobpilot Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResumeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "job resumes"
+        ],
+        "summary": "Choose",
+        "description": "Tailor a resume, use an existing one, or show suggestions first. Shortlists the job.",
+        "operationId": "choose_api_jobs__job_id__resume_put",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "jobpilot_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jobpilot Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseResume"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResumeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "job resumes"
+        ],
+        "summary": "Decide",
+        "description": "Accept, reject or rewrite single suggestions.",
+        "operationId": "decide_api_jobs__job_id__resume_patch",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "jobpilot_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jobpilot Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResumeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}/resume/approve": {
+      "post": {
+        "tags": [
+          "job resumes"
+        ],
+        "summary": "Approve",
+        "description": "Approve the draft as it was shown. It becomes a resume version of its own.",
+        "operationId": "approve_api_jobs__job_id__resume_approve_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "jobpilot_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jobpilot Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Approve"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResumeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}/resume/approve-version": {
+      "post": {
+        "tags": [
+          "job resumes"
+        ],
+        "summary": "Approve Version",
+        "description": "Use another version of the approved resume for this job.",
+        "operationId": "approve_version_api_jobs__job_id__resume_approve_version_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "jobpilot_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jobpilot Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveVersion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResumeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{job_id}/resume/draft": {
+      "get": {
+        "tags": [
+          "job resumes"
+        ],
+        "summary": "Draft",
+        "description": "The draft as a file, to look at before approval.",
+        "operationId": "draft_api_jobs__job_id__resume_draft_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pdf",
+                "docx"
+              ],
+              "type": "string",
+              "default": "pdf",
+              "title": "Format"
+            }
+          },
+          {
+            "name": "jobpilot_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jobpilot Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/account/export": {
       "get": {
         "tags": [
@@ -2210,6 +2768,18 @@
             }
           },
           {
+            "name": "shortlisted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only jobs on the shortlist",
+              "default": false,
+              "title": "Shortlisted"
+            },
+            "description": "Only jobs on the shortlist"
+          },
+          {
             "name": "status",
             "in": "query",
             "required": false,
@@ -2764,6 +3334,59 @@
         ],
         "title": "ApplyToProfile"
       },
+      "Approve": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "title": "Approve"
+      },
+      "ApproveVersion": {
+        "properties": {
+          "version_no": {
+            "type": "integer",
+            "title": "Version No"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version_no"
+        ],
+        "title": "ApproveVersion"
+      },
+      "BasedOn": {
+        "properties": {
+          "resume_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Resume Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "version_no": {
+            "type": "integer",
+            "title": "Version No"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "resume_id",
+          "title",
+          "version_no"
+        ],
+        "title": "BasedOn"
+      },
       "BoardChoice": {
         "properties": {
           "ats": {
@@ -2922,6 +3545,187 @@
           "name"
         ],
         "title": "Certification"
+      },
+      "Change": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "skills",
+              "bullet",
+              "bullet_order",
+              "project_order"
+            ],
+            "title": "Kind"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "before": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Before"
+          },
+          "after": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "After"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "undecided",
+              "accepted",
+              "rejected"
+            ],
+            "title": "Decision",
+            "default": "accepted"
+          },
+          "edited": {
+            "type": "boolean",
+            "title": "Edited",
+            "default": false
+          },
+          "not_in_resume": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Not In Resume"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "before",
+          "after",
+          "reason"
+        ],
+        "title": "Change",
+        "description": "One suggested change. Texts can be rewritten by the user, orders only accepted or not."
+      },
+      "ChangeDecision": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "undecided",
+              "accepted",
+              "rejected"
+            ],
+            "title": "Decision"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "The user's own wording"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "decision"
+        ],
+        "title": "ChangeDecision"
+      },
+      "ChooseResume": {
+        "properties": {
+          "choice": {
+            "type": "string",
+            "enum": [
+              "tailor",
+              "existing",
+              "preview"
+            ],
+            "title": "Choice"
+          },
+          "resume_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume Id",
+            "description": "Default: the main resume"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "choice"
+        ],
+        "title": "ChooseResume"
       },
       "CompanyCreate": {
         "properties": {
@@ -3294,6 +4098,30 @@
         ],
         "title": "Credentials"
       },
+      "DecideChanges": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeDecision"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Changes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "changes"
+        ],
+        "title": "DecideChanges"
+      },
       "Education": {
         "properties": {
           "institution": {
@@ -3591,6 +4419,29 @@
         "type": "object",
         "title": "Experience"
       },
+      "FormatNote": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "problem",
+              "advice"
+            ],
+            "title": "Level"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "level",
+          "text"
+        ],
+        "title": "FormatNote"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3823,6 +4674,25 @@
             ],
             "title": "Sponsorship"
           },
+          "resume_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "choose",
+                  "pending",
+                  "failed",
+                  "review",
+                  "approved"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume Status",
+            "description": "Null: not on the shortlist"
+          },
           "apply_url": {
             "type": "string",
             "title": "Apply Url"
@@ -3962,6 +4832,7 @@
           "score",
           "eligibility",
           "sponsorship",
+          "resume_status",
           "apply_url",
           "platform",
           "description",
@@ -4211,6 +5082,25 @@
               }
             ],
             "title": "Sponsorship"
+          },
+          "resume_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "choose",
+                  "pending",
+                  "failed",
+                  "review",
+                  "approved"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume Status",
+            "description": "Null: not on the shortlist"
           }
         },
         "additionalProperties": false,
@@ -4236,7 +5126,8 @@
           "url",
           "score",
           "eligibility",
-          "sponsorship"
+          "sponsorship",
+          "resume_status"
         ],
         "title": "JobOut"
       },
@@ -4271,6 +5162,126 @@
           "page_size"
         ],
         "title": "JobPage"
+      },
+      "JobResumeOut": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "choose",
+                  "pending",
+                  "failed",
+                  "review",
+                  "approved"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status",
+            "description": "Null: the job is not on the shortlist"
+          },
+          "choice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tailor",
+                  "existing",
+                  "preview"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "default": 0
+          },
+          "base": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResumeRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Proposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResumeContent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The resume with the accepted changes, before approval"
+          },
+          "approved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResumeRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "newer_version_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Newer Version No",
+            "description": "The approved resume was edited later. Not used until approved."
+          },
+          "claude_available": {
+            "type": "boolean",
+            "title": "Claude Available"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "claude_available"
+        ],
+        "title": "JobResumeOut"
       },
       "JobSummary": {
         "properties": {
@@ -4316,6 +5327,39 @@
           "unscored"
         ],
         "title": "JobSummary"
+      },
+      "Keywords": {
+        "properties": {
+          "in_resume": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "In Resume"
+          },
+          "only_in_profile": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Only In Profile"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "in_resume",
+          "only_in_profile",
+          "missing"
+        ],
+        "title": "Keywords"
       },
       "MatchOut": {
         "properties": {
@@ -5426,6 +6470,78 @@
         ],
         "title": "Project"
       },
+      "Proposal": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "rules",
+              "claude"
+            ],
+            "title": "Method"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "keywords": {
+            "$ref": "#/components/schemas/Keywords"
+          },
+          "format_notes": {
+            "items": {
+              "$ref": "#/components/schemas/FormatNote"
+            },
+            "type": "array",
+            "title": "Format Notes"
+          },
+          "recommendations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recommendations"
+          },
+          "points": {
+            "type": "integer",
+            "title": "Points"
+          },
+          "points_with_result": {
+            "type": "integer",
+            "title": "Points With Result"
+          },
+          "dropped": {
+            "type": "integer",
+            "title": "Dropped",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "method",
+          "changes",
+          "keywords",
+          "format_notes",
+          "recommendations",
+          "points",
+          "points_with_result"
+        ],
+        "title": "Proposal"
+      },
       "RegisterOut": {
         "properties": {
           "country": {
@@ -5696,6 +6812,23 @@
             "type": "boolean",
             "title": "Is Primary"
           },
+          "is_tailored": {
+            "type": "boolean",
+            "title": "Is Tailored"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id",
+            "description": "The job that a tailored resume is for"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -5715,6 +6848,17 @@
             },
             "type": "array",
             "title": "Versions"
+          },
+          "based_on": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BasedOn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Source of the latest tailored version"
           }
         },
         "additionalProperties": false,
@@ -5723,10 +6867,13 @@
           "id",
           "title",
           "is_primary",
+          "is_tailored",
+          "job_id",
           "created_at",
           "updated_at",
           "latest",
-          "versions"
+          "versions",
+          "based_on"
         ],
         "title": "ResumeDetail"
       },
@@ -5744,6 +6891,23 @@
           "is_primary": {
             "type": "boolean",
             "title": "Is Primary"
+          },
+          "is_tailored": {
+            "type": "boolean",
+            "title": "Is Tailored"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id",
+            "description": "The job that a tailored resume is for"
           },
           "created_at": {
             "type": "string",
@@ -5765,11 +6929,43 @@
           "id",
           "title",
           "is_primary",
+          "is_tailored",
+          "job_id",
           "created_at",
           "updated_at",
           "latest"
         ],
         "title": "ResumeOut"
+      },
+      "ResumeRef": {
+        "properties": {
+          "resume_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Resume Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "version_no": {
+            "type": "integer",
+            "title": "Version No"
+          },
+          "tailored": {
+            "type": "boolean",
+            "title": "Tailored"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "resume_id",
+          "title",
+          "version_no",
+          "tailored"
+        ],
+        "title": "ResumeRef"
       },
       "ResumeUpdate": {
         "properties": {
@@ -5818,7 +7014,8 @@
             "type": "string",
             "enum": [
               "upload",
-              "edit"
+              "edit",
+              "tailored"
             ],
             "title": "Source"
           },
@@ -5930,7 +7127,8 @@
             "type": "string",
             "enum": [
               "upload",
-              "edit"
+              "edit",
+              "tailored"
             ],
             "title": "Source"
           },
@@ -6223,6 +7421,95 @@
           "is_current"
         ],
         "title": "SessionOut"
+      },
+      "ShortlistOut": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "closed": {
+            "type": "boolean",
+            "title": "Closed"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "choose",
+              "pending",
+              "failed",
+              "review",
+              "approved"
+            ],
+            "title": "Status"
+          },
+          "choice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tailor",
+                  "existing",
+                  "preview"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice"
+          },
+          "approved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResumeRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "title",
+          "company",
+          "closed",
+          "status",
+          "choice",
+          "approved",
+          "approved_at",
+          "updated_at"
+        ],
+        "title": "ShortlistOut"
       },
       "Skills": {
         "properties": {

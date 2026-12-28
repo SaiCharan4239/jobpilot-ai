@@ -12,6 +12,7 @@ from app.models import Resume, ResumeVersion
 from app.schemas.profile import ProfileOut
 from app.schemas.resume import (
     ApplyToProfile,
+    BasedOn,
     ResumeContent,
     ResumeContentUpdate,
     ResumeDetail,
@@ -40,6 +41,8 @@ def _resume(r: Resume) -> dict:
         "id": r.id,
         "title": r.title,
         "is_primary": r.is_primary,
+        "is_tailored": r.is_tailored,
+        "job_id": r.job_id,
         "created_at": r.created_at,
         "updated_at": r.updated_at,
         "latest": _version(r.versions[-1]),
@@ -47,7 +50,16 @@ def _resume(r: Resume) -> dict:
 
 
 def _detail(r: Resume) -> ResumeDetail:
-    return ResumeDetail(**_resume(r), versions=[_version(v) for v in reversed(r.versions)])
+    source = next((v.based_on for v in reversed(r.versions) if v.based_on), None)
+    return ResumeDetail(
+        **_resume(r),
+        versions=[_version(v) for v in reversed(r.versions)],
+        based_on=BasedOn(
+            resume_id=source.resume_id, title=source.resume.title, version_no=source.version_no
+        )
+        if source
+        else None,
+    )
 
 
 def _read_upload(file: UploadFile, user_id: uuid.UUID) -> bytes:
@@ -61,7 +73,7 @@ def _read_upload(file: UploadFile, user_id: uuid.UUID) -> bytes:
     return data
 
 
-def _download(data: bytes, content_type: str, filename: str) -> Response:
+def download_response(data: bytes, content_type: str, filename: str) -> Response:
     return Response(
         data,
         media_type=content_type,
@@ -180,12 +192,12 @@ def download(
     if format == "original":
         if not version.storage_key or not version.content_type:
             raise ApiError(409, "no_file", "This version was edited here and has no original file.")
-        return _download(
+        return download_response(
             get_store().load(version.storage_key),
             version.content_type,
             version.filename or "resume",
         )
     content = _content(version)
     if format == "pdf":
-        return _download(render.to_pdf(content), PDF, f"{resume.title} v{version_no}.pdf")
-    return _download(render.to_docx(content), DOCX, f"{resume.title} v{version_no}.docx")
+        return download_response(render.to_pdf(content), PDF, f"{resume.title} v{version_no}.pdf")
+    return download_response(render.to_docx(content), DOCX, f"{resume.title} v{version_no}.docx")

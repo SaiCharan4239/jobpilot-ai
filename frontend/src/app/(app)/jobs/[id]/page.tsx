@@ -4,6 +4,7 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
+import { JobResumePanel, ShortlistButton } from "@/components/job-resume";
 import { MatchPanel } from "@/components/match";
 import { Button } from "@/components/ui/button";
 import { Badge, LoadError, Loading, PageHeader } from "@/components/ui/page";
@@ -30,6 +31,7 @@ export default function JobPage() {
         <ArrowLeft className="size-4" /> All jobs
       </Link>
       <PageHeader title={job.title} description={`${job.company}, ${placeText(job, 10)}`}>
+        <ShortlistButton job={job} refresh={() => void mutate()} />
         {!job.closed_at && (
           <Button asChild>
             <a href={job.url} target="_blank" rel="noreferrer">
@@ -51,6 +53,7 @@ export default function JobPage() {
         </div>
       )}
       <MatchPanel job={job} refresh={() => void mutate()} />
+      {(!job.closed_at || job.resume_status) && <JobResumePanel job={job} refresh={() => void mutate()} />}
       <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <article className="min-w-0 max-w-prose">
           {job.description ? (

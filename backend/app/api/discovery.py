@@ -33,6 +33,7 @@ from app.services.discovery import jobs as job_service
 from app.services.discovery import runs as run_service
 from app.services.matching import service as match_service
 from app.services.matching.score import category_of, recommendation
+from app.services.tailoring import service as tailoring
 from app.services.visa import registers
 
 companies = APIRouter(prefix="/companies", tags=["companies"])
@@ -133,15 +134,17 @@ def remove(company_id: uuid.UUID, user: CurrentUser, db: Db) -> None:
     company_service.remove_company(db, user.id, company_id)
 
 
-def _job(job: Job, follow: UserCompany, match: JobMatch | None) -> dict:
-    values = {
-        key: getattr(job, key)
-        for key in JobOut.model_fields
-        if key not in ("company", "company_id", "score", "eligibility", "sponsorship")
-    }
+def _job(job: Job, follow: UserCompany, match: JobMatch | None, resume_status: str | None) -> dict:
+    other = ("company", "company_id", "score", "eligibility", "sponsorship", "resume_status")
+    values = {key: getattr(job, key) for key in JobOut.model_fields if key not in other}
     for key in ("score", "eligibility", "sponsorship"):
         values[key] = getattr(match, key) if match else None
-    return {**values, "company": follow.name, "company_id": follow.id}
+    return {
+        **values,
+        "company": follow.name,
+        "company_id": follow.id,
+        "resume_status": resume_status,
+    }
 
 
 @jobs.get("")
@@ -203,7 +206,7 @@ def read(job_id: uuid.UUID, user: CurrentUser, db: Db) -> JobDetail:
             or match.review["source_hash"] != analysis.source_hash,
         )
     return JobDetail(
-        **_job(job, follow, match),
+        **_job(job, follow, match, tailoring.status_of(db, user.id, job_id)),
         apply_url=job.apply_url,
         platform=CONNECTORS[job.source.ats].label,
         description=job.description,

@@ -3,11 +3,12 @@
 A multi-user assistant for job applications. The plan covers profile and resumes, job discovery,
 matching, visa research, tailored resumes, form filling with your approval, and tracking.
 
-**Status: Phases 1 to 3 of 9 are built.** You can create an account, upload resumes, maintain a
+**Status: Phases 1 to 4 of 9 are built.** You can create an account, upload resumes, maintain a
 versioned profile and job preferences, follow companies, and search their open jobs. Job boards on
 Greenhouse, Lever, Ashby and SmartRecruiters are read when you ask for it. Each job gets a match score
 with an explanation, a separate answer to whether you may apply, and evidence about visa sponsorship.
-Nothing tailors resumes or applies to jobs yet. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for what is done and what comes next, and
+For each job you choose between your resume as it is and a version tailored to the job, which is used only
+after you approve it. Nothing applies to jobs yet. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for what is done and what comes next, and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how it works.
 
 ## Run it with Docker
@@ -23,8 +24,8 @@ Open http://localhost:3000. The confirmation email arrives in the local test inb
 http://localhost:8025, not in a real one.
 
 Optional: set `ANTHROPIC_API_KEY` in `.env`. Claude then reads resumes, reads the requirements of your
-best matching jobs, and reviews a job when you ask for it. Without it, rules do the reading, which needs
-more correction by hand, and scores work without the reviews. Claude usage is billed to your key.
+best matching jobs, and on request reviews a job or words your resume for it. Without it, rules do the reading, which needs
+more correction by hand, and scores work without the reviews, and tailoring only changes the order of skills, points and projects. Claude usage is billed to your key.
 
 The first time jobs are scored, the server downloads a language model (about 80 MB, runs locally, free)
 and the British and Dutch registers of visa sponsors. Without internet access to them, scoring still

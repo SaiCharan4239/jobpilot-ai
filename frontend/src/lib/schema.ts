@@ -434,6 +434,129 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/shortlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shortlist
+         * @description Jobs on the shortlist, and which approved resume version each of them uses.
+         */
+        get: operations["shortlist_api_shortlist_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/shortlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Add */
+        put: operations["add_api_jobs__job_id__shortlist_put"];
+        post?: never;
+        /** Remove */
+        delete: operations["remove_api_jobs__job_id__shortlist_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_api_jobs__job_id__resume_get"];
+        /**
+         * Choose
+         * @description Tailor a resume, use an existing one, or show suggestions first. Shortlists the job.
+         */
+        put: operations["choose_api_jobs__job_id__resume_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Decide
+         * @description Accept, reject or rewrite single suggestions.
+         */
+        patch: operations["decide_api_jobs__job_id__resume_patch"];
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/resume/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve
+         * @description Approve the draft as it was shown. It becomes a resume version of its own.
+         */
+        post: operations["approve_api_jobs__job_id__resume_approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/resume/approve-version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Version
+         * @description Use another version of the approved resume for this job.
+         */
+        post: operations["approve_version_api_jobs__job_id__resume_approve_version_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/resume/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Draft
+         * @description The draft as a file, to look at before approval.
+         */
+        get: operations["draft_api_jobs__job_id__resume_draft_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/account/export": {
         parameters: {
             query?: never;
@@ -711,6 +834,28 @@ export interface components {
             /** Sections */
             sections: ("personal" | "experience" | "education" | "skills" | "projects" | "certifications" | "achievements")[];
         };
+        /** Approve */
+        Approve: {
+            /** Revision */
+            revision: number;
+        };
+        /** ApproveVersion */
+        ApproveVersion: {
+            /** Version No */
+            version_no: number;
+        };
+        /** BasedOn */
+        BasedOn: {
+            /**
+             * Resume Id
+             * Format: uuid
+             */
+            resume_id: string;
+            /** Title */
+            title: string;
+            /** Version No */
+            version_no: number;
+        };
         /** BoardChoice */
         BoardChoice: {
             /** Ats */
@@ -761,6 +906,74 @@ export interface components {
             issuer?: string | null;
             /** Date */
             date?: string | null;
+        };
+        /**
+         * Change
+         * @description One suggested change. Texts can be rewritten by the user, orders only accepted or not.
+         */
+        Change: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "summary" | "skills" | "bullet" | "bullet_order" | "project_order";
+            /** Entry */
+            entry?: number | null;
+            /** Item */
+            item?: number | null;
+            /** Label */
+            label: string;
+            /** Before */
+            before: string[];
+            /** After */
+            after: string[];
+            /** Order */
+            order?: number[] | null;
+            /** Reason */
+            reason: string;
+            /**
+             * Decision
+             * @default accepted
+             * @enum {string}
+             */
+            decision: "undecided" | "accepted" | "rejected";
+            /**
+             * Edited
+             * @default false
+             */
+            edited: boolean;
+            /** Not In Resume */
+            not_in_resume?: string[];
+        };
+        /** ChangeDecision */
+        ChangeDecision: {
+            /** Id */
+            id: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "undecided" | "accepted" | "rejected";
+            /**
+             * Text
+             * @description The user's own wording
+             */
+            text?: string | null;
+        };
+        /** ChooseResume */
+        ChooseResume: {
+            /**
+             * Choice
+             * @enum {string}
+             */
+            choice: "tailor" | "existing" | "preview";
+            /**
+             * Resume Id
+             * @description Default: the main resume
+             */
+            resume_id?: string | null;
         };
         /** CompanyCreate */
         CompanyCreate: {
@@ -872,6 +1085,13 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** DecideChanges */
+        DecideChanges: {
+            /** Revision */
+            revision: number;
+            /** Changes */
+            changes: components["schemas"]["ChangeDecision"][];
+        };
         /** Education */
         Education: {
             /** Institution */
@@ -957,6 +1177,16 @@ export interface components {
             /** Highlights */
             highlights?: string[];
         };
+        /** FormatNote */
+        FormatNote: {
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "problem" | "advice";
+            /** Text */
+            text: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1022,6 +1252,11 @@ export interface components {
             eligibility: ("eligible" | "needs_sponsorship" | "needs_verification" | "not_eligible") | null;
             /** Sponsorship */
             sponsorship: ("confirmed" | "likely" | "unverified" | "unavailable") | null;
+            /**
+             * Resume Status
+             * @description Null: not on the shortlist
+             */
+            resume_status: ("choose" | "pending" | "failed" | "review" | "approved") | null;
             /** Apply Url */
             apply_url: string;
             /** Platform */
@@ -1120,6 +1355,11 @@ export interface components {
             eligibility: ("eligible" | "needs_sponsorship" | "needs_verification" | "not_eligible") | null;
             /** Sponsorship */
             sponsorship: ("confirmed" | "likely" | "unverified" | "unavailable") | null;
+            /**
+             * Resume Status
+             * @description Null: not on the shortlist
+             */
+            resume_status: ("choose" | "pending" | "failed" | "review" | "approved") | null;
         };
         /** JobPage */
         JobPage: {
@@ -1131,6 +1371,35 @@ export interface components {
             page: number;
             /** Page Size */
             page_size: number;
+        };
+        /** JobResumeOut */
+        JobResumeOut: {
+            /**
+             * Status
+             * @description Null: the job is not on the shortlist
+             */
+            status: ("choose" | "pending" | "failed" | "review" | "approved") | null;
+            /** Choice */
+            choice?: ("tailor" | "existing" | "preview") | null;
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            base?: components["schemas"]["ResumeRef"] | null;
+            proposal?: components["schemas"]["Proposal"] | null;
+            /** @description The resume with the accepted changes, before approval */
+            preview?: components["schemas"]["ResumeContent"] | null;
+            approved?: components["schemas"]["ResumeRef"] | null;
+            /** Approved At */
+            approved_at?: string | null;
+            /**
+             * Newer Version No
+             * @description The approved resume was edited later. Not used until approved.
+             */
+            newer_version_no?: number | null;
+            /** Claude Available */
+            claude_available: boolean;
         };
         /** JobSummary */
         JobSummary: {
@@ -1151,6 +1420,15 @@ export interface components {
              * @description Open jobs not yet compared with the current profile
              */
             unscored: number;
+        };
+        /** Keywords */
+        Keywords: {
+            /** In Resume */
+            in_resume: string[];
+            /** Only In Profile */
+            only_in_profile: string[];
+            /** Missing */
+            missing: string[];
         };
         /** MatchOut */
         MatchOut: {
@@ -1466,6 +1744,32 @@ export interface components {
             /** Url */
             url?: string | null;
         };
+        /** Proposal */
+        Proposal: {
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "rules" | "claude";
+            /** Warning */
+            warning?: string | null;
+            /** Changes */
+            changes: components["schemas"]["Change"][];
+            keywords: components["schemas"]["Keywords"];
+            /** Format Notes */
+            format_notes: components["schemas"]["FormatNote"][];
+            /** Recommendations */
+            recommendations: string[];
+            /** Points */
+            points: number;
+            /** Points With Result */
+            points_with_result: number;
+            /**
+             * Dropped
+             * @default 0
+             */
+            dropped: number;
+        };
         /** RegisterOut */
         RegisterOut: {
             /** Country */
@@ -1544,6 +1848,13 @@ export interface components {
             title: string;
             /** Is Primary */
             is_primary: boolean;
+            /** Is Tailored */
+            is_tailored: boolean;
+            /**
+             * Job Id
+             * @description The job that a tailored resume is for
+             */
+            job_id: string | null;
             /**
              * Created At
              * Format: date-time
@@ -1557,6 +1868,8 @@ export interface components {
             latest: components["schemas"]["ResumeVersionOut"];
             /** Versions */
             versions: components["schemas"]["ResumeVersionOut"][];
+            /** @description Source of the latest tailored version */
+            based_on: components["schemas"]["BasedOn"] | null;
         };
         /** ResumeOut */
         ResumeOut: {
@@ -1569,6 +1882,13 @@ export interface components {
             title: string;
             /** Is Primary */
             is_primary: boolean;
+            /** Is Tailored */
+            is_tailored: boolean;
+            /**
+             * Job Id
+             * @description The job that a tailored resume is for
+             */
+            job_id: string | null;
             /**
              * Created At
              * Format: date-time
@@ -1580,6 +1900,20 @@ export interface components {
              */
             updated_at: string;
             latest: components["schemas"]["ResumeVersionOut"];
+        };
+        /** ResumeRef */
+        ResumeRef: {
+            /**
+             * Resume Id
+             * Format: uuid
+             */
+            resume_id: string;
+            /** Title */
+            title: string;
+            /** Version No */
+            version_no: number;
+            /** Tailored */
+            tailored: boolean;
         };
         /** ResumeUpdate */
         ResumeUpdate: {
@@ -1601,7 +1935,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "upload" | "edit";
+            source: "upload" | "edit" | "tailored";
             /** Filename */
             filename: string | null;
             /** Size Bytes */
@@ -1637,7 +1971,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "upload" | "edit";
+            source: "upload" | "edit" | "tailored";
             /** Filename */
             filename: string | null;
             /** Size Bytes */
@@ -1754,6 +2088,35 @@ export interface components {
             user_agent: string | null;
             /** Is Current */
             is_current: boolean;
+        };
+        /** ShortlistOut */
+        ShortlistOut: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Title */
+            title: string;
+            /** Company */
+            company: string;
+            /** Closed */
+            closed: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "choose" | "pending" | "failed" | "review" | "approved";
+            /** Choice */
+            choice: ("tailor" | "existing" | "preview") | null;
+            approved: components["schemas"]["ResumeRef"] | null;
+            /** Approved At */
+            approved_at: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** Skills */
         Skills: {
@@ -2755,6 +3118,313 @@ export interface operations {
             };
         };
     };
+    shortlist_api_shortlist_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShortlistOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_api_jobs__job_id__shortlist_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_api_jobs__job_id__shortlist_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_api_jobs__job_id__resume_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobResumeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_api_jobs__job_id__resume_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseResume"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobResumeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_jobs__job_id__resume_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideChanges"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobResumeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_api_jobs__job_id__resume_approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Approve"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobResumeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_version_api_jobs__job_id__resume_approve_version_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveVersion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobResumeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    draft_api_jobs__job_id__resume_draft_get: {
+        parameters: {
+            query?: {
+                format?: "pdf" | "docx";
+            };
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     export_api_account_export_get: {
         parameters: {
             query?: never;
@@ -3036,6 +3706,8 @@ export interface operations {
                 min_score?: number | null;
                 eligibility?: ("eligible" | "needs_sponsorship" | "needs_verification" | "not_eligible")[];
                 sponsorship?: ("confirmed" | "likely" | "unverified" | "unavailable")[];
+                /** @description Only jobs on the shortlist */
+                shortlisted?: boolean;
                 status?: "open" | "closed";
                 sort?: "match" | "newest" | "company" | "title";
                 page?: number;

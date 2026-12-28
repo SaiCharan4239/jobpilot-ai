@@ -67,7 +67,8 @@ def create_empty_profile(db: Session, user_id: uuid.UUID) -> None:
 def completeness(
     db: Session, user_id: uuid.UUID, p: ProfileDocument, q: Preferences
 ) -> Completeness:
-    has_resume = db.scalar(select(Resume.id).where(Resume.user_id == user_id).limit(1)) is not None
+    own = select(Resume.id).where(Resume.user_id == user_id, ~Resume.is_tailored).limit(1)
+    has_resume = db.scalar(own) is not None
     checks: list[tuple[bool, str, str, Any]] = [
         (has_resume, "resume", "Upload a resume", "resumes"),
         (bool(p.personal.full_name), "full_name", "Add your full name", "profile"),

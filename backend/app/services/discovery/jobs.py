@@ -7,16 +7,28 @@ from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.errors import not_found
-from app.models import Job, JobEvent, JobMatch, UserCompany, UserPreferences, UserProfile
+from app.models import (
+    Job,
+    JobEvent,
+    JobMatch,
+    ShortlistedJob,
+    UserCompany,
+    UserPreferences,
+    UserProfile,
+)
 from app.schemas.discovery import JobFilters
 from app.services.discovery.describe import role_words, title_key
 
 
 def _visible(user_id: uuid.UUID) -> Select:
     return (
-        select(Job, UserCompany, JobMatch)
+        select(Job, UserCompany, JobMatch, ShortlistedJob.status)
         .join(UserCompany, UserCompany.company_id == Job.company_id)
         .outerjoin(JobMatch, and_(JobMatch.job_id == Job.id, JobMatch.user_id == user_id))
+        .outerjoin(
+            ShortlistedJob,
+            and_(ShortlistedJob.job_id == Job.id, ShortlistedJob.user_id == user_id),
+        )
         .where(UserCompany.user_id == user_id)
     )
 
@@ -84,6 +96,8 @@ def _conditions(db: Session, user_id: uuid.UUID, f: JobFilters) -> list[ColumnEl
         out.append(Job.employment.in_(f.employment))
     if f.level:
         out.append(Job.level.in_(f.level))
+    if f.shortlisted:
+        out.append(ShortlistedJob.id.is_not(None))
     if f.with_salary:
         out.append(or_(Job.salary_min.is_not(None), Job.salary_max.is_not(None)))
     if f.min_score is not None:
@@ -100,7 +114,7 @@ def _conditions(db: Session, user_id: uuid.UUID, f: JobFilters) -> list[ColumnEl
 
 def search(
     db: Session, user_id: uuid.UUID, f: JobFilters
-) -> tuple[list[tuple[Job, UserCompany, JobMatch | None]], int]:
+) -> tuple[list[tuple[Job, UserCompany, JobMatch | None, str | None]], int]:
     query = _visible(user_id).where(*_conditions(db, user_id, f))
     ids = query.with_only_columns(Job.id).subquery()
     total = db.scalar(select(func.count()).select_from(ids)) or 0

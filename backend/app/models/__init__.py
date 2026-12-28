@@ -16,6 +16,7 @@ from app.models.matching import (
 )
 from app.models.profile import UserPreferences, UserProfile, UserProfileVersion
 from app.models.resume import Resume, ResumeVersion
+from app.models.tailoring import ShortlistedJob
 from app.models.user import AuditLog, EmailToken, User, UserSession
 
 __all__ = [
@@ -30,14 +31,15 @@ __all__ = [
     "JobEvent",
     "JobMatch",
     "RegisteredSponsor",
-    "SponsorRegister",
-    "VisaEvidence",
     "Resume",
     "ResumeVersion",
+    "ShortlistedJob",
+    "SponsorRegister",
     "User",
     "UserCompany",
     "UserPreferences",
     "UserProfile",
     "UserProfileVersion",
     "UserSession",
+    "VisaEvidence",
 ]
