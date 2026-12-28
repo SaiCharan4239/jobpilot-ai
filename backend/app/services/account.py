@@ -1,0 +1,82 @@
+"""Data export and account deletion."""
+
+import io
+import json
+import logging
+import zipfile
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import AuditLog, User
+from app.services import audit
+from app.services.profile import get_profile, list_versions
+from app.services.resume.service import list_resumes
+from app.services.storage import get_store
+
+log = logging.getLogger(__name__)
+
+
+def export(db: Session, user: User) -> bytes:
+    profile = get_profile(db, user.id)
+    resumes = []
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        for resume in list_resumes(db, user.id):
+            versions = []
+            for v in resume.versions:
+                path = None
+                if v.storage_key:
+                    path = f"resumes/{resume.id}/v{v.version_no}-{v.filename}"
+                    archive.writestr(path, get_store().load(v.storage_key))
+                versions.append(
+                    {
+                        "version": v.version_no,
+                        "source": v.source,
+                        "created_at": v.created_at,
+                        "file": path,
+                        "content": v.content,
+                    }
+                )
+            resumes.append(
+                {"title": resume.title, "is_primary": resume.is_primary, "versions": versions}
+            )
+        data = {
+            "account": {"email": user.email, "created_at": user.created_at},
+            "profile": profile.profile.model_dump(mode="json"),
+            "preferences": profile.preferences.model_dump(mode="json"),
+            "profile_versions": [
+                {
+                    "version": v.version_no,
+                    "created_at": v.created_at,
+                    "profile": v.document,
+                    "preferences": v.preferences,
+                }
+                for v in list_versions(db, user.id, 10_000)
+            ],
+            "resumes": resumes,
+            "activity": [
+                {"at": row.created_at, "action": row.action, "details": row.details}
+                for row in db.scalars(
+                    select(AuditLog)
+                    .where(AuditLog.user_id == user.id)
+                    .order_by(AuditLog.created_at)
+                )
+            ],
+        }
+        archive.writestr("data.json", json.dumps(data, default=str, ensure_ascii=False, indent=2))
+    audit.record(db, "account.exported", user.id)
+    db.commit()
+    return out.getvalue()
+
+
+def delete_account(db: Session, user: User) -> None:
+    user_id = user.id
+    db.delete(user)  # everything else cascades in the database
+    db.flush()
+    audit.record(db, "account.deleted", None)
+    db.commit()
+    try:
+        get_store().delete_user(user_id)
+    except Exception:
+        log.exception("Files of deleted account %s are still in storage", user_id)

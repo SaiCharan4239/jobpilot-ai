@@ -1,0 +1,17 @@
+FROM python:3.13-slim
+# Unicode font for generated PDFs
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core \
+  && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
+RUN pip install --no-cache-dir "uv>=0.9,<1"
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev
+COPY alembic.ini ./
+COPY alembic ./alembic
+COPY app ./app
+RUN useradd --uid 1000 app && mkdir -p /data && chown app /data
+USER app
+EXPOSE 8000
+# Client addresses are read from X-Forwarded-For by the app itself (see TRUSTED_PROXY_HOPS).
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]

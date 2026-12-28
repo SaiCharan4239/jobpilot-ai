@@ -1,0 +1,74 @@
+# JobPilot AI
+
+A multi-user assistant for job applications. The plan covers profile and resumes, job discovery,
+matching, visa research, tailored resumes, form filling with your approval, and tracking.
+
+**Status: Phase 1 of 9 is built.** You can create an account, upload resumes, review what was read
+from them, and maintain a versioned profile and job preferences. Nothing searches for or applies to
+jobs yet. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for what is done and what comes next, and
+[ARCHITECTURE.md](ARCHITECTURE.md) for how it works.
+
+## Run it with Docker
+
+```sh
+cp .env.example .env
+# Set ENCRYPTION_KEYS in .env to the output of:
+openssl rand -base64 32 | tr '+/' '-_'
+docker compose up --build
+```
+
+Open http://localhost:3000. The confirmation email arrives in the local test inbox at
+http://localhost:8025, not in a real one.
+
+Optional: set `ANTHROPIC_API_KEY` in `.env` so that Claude reads resumes. Without it, a simpler
+rule-based reader is used, which needs more correction by hand.
+
+## Run it without Docker
+
+You need Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 22, PostgreSQL 16 and Redis.
+
+```sh
+# API, on port 8000
+cd backend
+cp ../.env.example .env    # set ENCRYPTION_KEYS, and EMAIL_PROVIDER=file to write emails to var/outbox
+uv sync
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload --no-proxy-headers
+
+# Web app, on port 3000, in another terminal
+cd frontend
+npm ci
+npm run dev
+```
+
+The default database is `jobpilot` on localhost, with user and password `jobpilot`. Change
+`DATABASE_URL` to use another one.
+
+## Tests
+
+```sh
+cd backend && uv run pytest && uv run ruff check .
+cd frontend && npm run typecheck && npm run lint && npm run test:e2e
+```
+
+Backend tests create and drop the database `jobpilot_test`; browser tests use `jobpilot_e2e`. The
+database user needs `CREATEDB`. Browser tests need Chromium (`npx playwright install chromium`).
+Tests use a fictional resume, and never call the Claude API.
+
+## API
+
+Interactive documentation is at http://localhost:8000/api/docs when the API runs without Docker. The
+same schema is in [docs/openapi.json](docs/openapi.json). After changing a route or schema:
+
+```sh
+cd backend && uv run python -m scripts.export_openapi
+cd ../frontend && npm run types:api
+```
+
+## Settings
+
+[.env.example](.env.example) lists every setting. For production, set `ENVIRONMENT=production` (it
+refuses development-only email and plain HTTP), an `https` `FRONTEND_URL`,
+`TRUSTED_PROXY_HOPS` for your load balancer, managed PostgreSQL and
+Redis, `STORAGE_BACKEND=s3`, and a real email provider. Back up `ENCRYPTION_KEYS` separately: stored
+profiles and files cannot be read without it.

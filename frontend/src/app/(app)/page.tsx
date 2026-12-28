@@ -1,0 +1,118 @@
+"use client";
+
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import useSWR from "swr";
+import { RouteLine, type Stop } from "@/components/route-line";
+import { Button } from "@/components/ui/button";
+import { LoadError, Loading, PageHeader } from "@/components/ui/page";
+import { errorMessage, fetcher, type Resume } from "@/lib/api";
+import { countryName } from "@/lib/reference";
+import { useProfile } from "@/lib/use-profile";
+import { formatDate } from "@/lib/utils";
+
+const PAGES = { profile: "/profile", preferences: "/preferences", resumes: "/resumes" };
+
+export default function DashboardPage() {
+  const profile = useProfile();
+  const resumes = useSWR<Resume[]>("/resumes", fetcher);
+  const error = profile.error ?? resumes.error;
+  if (error) {
+    return (
+      <LoadError
+        message={errorMessage(error)}
+        retry={() => {
+          void profile.mutate();
+          void resumes.mutate();
+        }}
+      />
+    );
+  }
+  if (!profile.data || !resumes.data) return <Loading />;
+
+  const { profile: doc, preferences: prefs, completeness, version_no, updated_at } = profile.data;
+  const open = (page: string) => completeness.missing.filter((m) => m.page === page).length;
+  const count = (n: number) => (n ? `${n} ${n === 1 ? "detail" : "details"} missing` : "Complete");
+  const primary = resumes.data.find((r) => r.is_primary);
+  const stops: Stop[] = [
+    { label: "Create account", detail: "Email confirmed", done: true, href: "/settings" },
+    {
+      label: "Upload resume",
+      detail: primary ? primary.title : "PDF or Word",
+      done: !!primary,
+      href: "/resumes",
+    },
+    { label: "Complete profile", detail: count(open("profile")), done: !open("profile"), href: "/profile" },
+    { label: "Set preferences", detail: count(open("preferences")), done: !open("preferences"), href: "/preferences" },
+  ];
+  const first = completeness.missing[0];
+  const name = doc.personal.full_name;
+
+  return (
+    <>
+      <PageHeader
+        title={first ? "Set up your job search" : `Your profile is ready${name ? `, ${name}` : ""}`}
+        description={
+          first
+            ? "Everything here is used to match jobs and fill in applications later."
+            : "Keep it up to date. Each change is saved as a new version."
+        }
+      >
+        {first && (
+          <Button asChild>
+            <Link href={PAGES[first.page]}>
+              {first.label} <ArrowRight />
+            </Link>
+          </Button>
+        )}
+      </PageHeader>
+
+      <section aria-label="Setup progress" className="rounded-lg bg-muted p-5 sm:p-7">
+        <RouteLine stops={stops} />
+      </section>
+
+      <div className="mt-10 grid gap-10 md:grid-cols-2">
+        <section>
+          <h2 className="text-lg font-bold">Still missing</h2>
+          {completeness.missing.length ? (
+            <ul className="mt-2 divide-y border-y">
+              {completeness.missing.map((m) => (
+                <li key={m.key}>
+                  <Link href={PAGES[m.page]} className="flex min-h-11 items-center justify-between gap-3 py-2 hover:text-primary">
+                    {m.label} <ArrowRight className="size-4 shrink-0" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-muted-foreground">Nothing. Your profile has all the basics.</p>
+          )}
+        </section>
+
+        <section>
+          <h2 className="text-lg font-bold">At a glance</h2>
+          <dl className="mt-2 divide-y border-y [&>div]:flex [&>div]:min-h-11 [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2.5 [&_dd]:min-w-0 [&_dd]:text-right [&_dt]:text-muted-foreground">
+            <div>
+              <dt>Resumes</dt>
+              <dd className="font-semibold tabular-nums">{resumes.data.length}</dd>
+            </div>
+            <div>
+              <dt>Target roles</dt>
+              <dd className="font-semibold">{prefs.target_roles.join(", ") || "None yet"}</dd>
+            </div>
+            <div>
+              <dt>Target countries</dt>
+              <dd className="font-semibold">{prefs.target_countries.map(countryName).join(", ") || "None yet"}</dd>
+            </div>
+            <div>
+              <dt>Profile version</dt>
+              <dd className="font-semibold">
+                {version_no}, {formatDate(updated_at)}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+    </>
+  );
+}

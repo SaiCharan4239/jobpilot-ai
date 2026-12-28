@@ -1,0 +1,71 @@
+@import "tailwindcss";
+@import "@fontsource-variable/overpass";
+
+/* Aeronautical-chart palette: blue-black ink, water blue, and magenta for the route. */
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#ffffff, #0c1a24);
+  --foreground: light-dark(#13242e, #e4edf1);
+  --card: light-dark(#ffffff, #12242f);
+  --muted: light-dark(#eaf3f6, #193140);
+  --muted-foreground: light-dark(#4d6470, #9db3be);
+  --border: light-dark(#cfdee4, #27414f);
+  --input: light-dark(#8ea5b0, #4c6978);
+  --primary: light-dark(#b80f69, #f0559f);
+  --primary-foreground: light-dark(#ffffff, #1d0613);
+  --destructive: light-dark(#b3261e, #ff8f85);
+  --success: light-dark(#1b6b4a, #74d3a8);
+  --ring: light-dark(#1f7391, #6fc1dd);
+  --rail: light-dark(#123449, #091520);
+  --rail-foreground: #dcebf1;
+  --rail-active: light-dark(#1e4b66, #17303f);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-ring: var(--ring);
+  --color-rail: var(--rail);
+  --color-rail-foreground: var(--rail-foreground);
+  --color-rail-active: var(--rail-active);
+  --font-sans: "Overpass Variable", "Segoe UI", system-ui, sans-serif;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

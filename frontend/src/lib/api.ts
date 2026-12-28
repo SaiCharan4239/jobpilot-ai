@@ -1,0 +1,82 @@
+import type { components } from "./schema";
+
+// Fields with defaults are optional in requests, but responses always contain every field.
+type Full<T> = T extends (infer U)[]
+  ? Full<U>[]
+  : T extends object
+    ? { [K in keyof T]-?: Full<T[K]> }
+    : T;
+type Schemas = { [K in keyof components["schemas"]]: Full<components["schemas"][K]> };
+export type User = Schemas["UserOut"];
+export type SessionInfo = Schemas["SessionOut"];
+export type ProfileState = Schemas["ProfileOut"];
+export type ProfileDocument = Schemas["ProfileDocument"];
+export type Preferences = Schemas["Preferences-Output"];
+export type ProfileVersion = Schemas["ProfileVersionOut"];
+export type Resume = Schemas["ResumeOut"];
+export type ResumeDetail = Schemas["ResumeDetail"];
+export type ResumeVersion = Schemas["ResumeVersionDetail"];
+export type ResumeContent = Schemas["ResumeContent"];
+export type Experience = Schemas["Experience"];
+export type Education = Schemas["Education"];
+export type Project = Schemas["Project"];
+export type Certification = Schemas["Certification"];
+export type ApplySection = Schemas["ApplyToProfile"]["sections"][number];
+
+export type FieldErrors = Record<string, string>;
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly fields: FieldErrors = {},
+  ) {
+    super(message);
+  }
+}
+
+async function toError(response: Response): Promise<ApiError> {
+  const body = await response.json().catch(() => null);
+  const detail = body?.detail;
+  if (detail && typeof detail === "object" && typeof detail.message === "string") {
+    const fields = Object.fromEntries(
+      (detail.fields ?? []).map((f: { path: string; message: string }) => [f.path, f.message]),
+    );
+    return new ApiError(response.status, detail.code, detail.message, fields);
+  }
+  return new ApiError(
+    response.status,
+    "unavailable",
+    "The server did not respond as expected. Try again in a moment.",
+  );
+}
+
+export async function api<T = void>(
+  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const isForm = body instanceof FormData;
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers: body === undefined || isForm ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "offline", "Could not reach the server. Check your connection.");
+  }
+  if (response.status === 401 && path !== "/auth/login") {
+    // The session ended while the page was open.
+    window.location.assign("/login");
+  }
+  if (!response.ok) throw await toError(response);
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+export const fetcher = <T>(path: string) => api<T>("GET", path);
+
+export const errorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : "Something went wrong. Try again.";
