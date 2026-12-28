@@ -7,6 +7,7 @@ import tempfile
 from email import message_from_bytes, policy
 from pathlib import Path
 
+import httpx
 import psycopg
 import pytest
 from cryptography.fernet import Fernet
@@ -114,4 +115,4 @@ def _no_network(monkeypatch):
     def refuse(*_args, **_kwargs):
         raise AssertionError("Tests must not use the network")
 
-    monkeypatch.setattr("httpx.stream", refuse)
+    monkeypatch.setattr("app.connectors.http._transport", httpx.MockTransport(refuse))

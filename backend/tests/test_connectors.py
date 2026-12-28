@@ -119,12 +119,7 @@ def test_names_pointing_at_private_addresses_are_refused(monkeypatch, address):
 
 
 def _serve(monkeypatch, handler):
-    client = httpx.Client(transport=httpx.MockTransport(handler))
-
-    def stream(method, url, follow_redirects=False, **kwargs):
-        return client.stream(method, url, follow_redirects=follow_redirects, **kwargs)
-
-    monkeypatch.setattr(http.httpx, "stream", stream)
+    monkeypatch.setattr(http, "_transport", httpx.MockTransport(handler))
     monkeypatch.setattr(http, "MIN_DELAY", 0)
     monkeypatch.setattr(http.time, "sleep", lambda _s: None)
     monkeypatch.setattr(http, "getproxies", lambda: {"https": "proxy"})
@@ -141,6 +136,24 @@ def test_redirects_are_checked_again(monkeypatch):
     )
     with pytest.raises(http.FetchError, match="not a public website"):
         http.get_page("https://innocent.example/")
+
+
+def test_the_checked_address_is_the_one_used(monkeypatch):
+    seen = []
+
+    def handler(request):
+        seen.append((request.url.host, request.headers["host"], request.extensions))
+        return httpx.Response(200, text="<p>Careers</p>")
+
+    _serve(monkeypatch, handler)
+    monkeypatch.setattr(http, "getproxies", dict)
+    monkeypatch.setattr(
+        http.socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", ("93.184.215.14", 443))]
+    )
+    assert http.get_page("https://innocent.example/")[1] == "<p>Careers</p>"
+    host, header, extensions = seen[-1]
+    assert (host, header) == ("93.184.215.14", "innocent.example")
+    assert extensions["sni_hostname"] == "innocent.example"
 
 
 def test_robots_txt_is_respected(monkeypatch):

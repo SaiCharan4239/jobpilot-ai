@@ -17,8 +17,13 @@ MAX_API_BYTES = 80 * 1024 * 1024  # large employers publish well over 10 MB
 MAX_PAGE_BYTES = 4 * 1024 * 1024
 MIN_DELAY = 0.25  # seconds between requests to one host
 
+_transport: httpx.BaseTransport | None = None  # tests put a stand-in here
 _last_request: dict[str, float] = {}
 _lock = threading.Lock()
+
+
+def _client(timeout: float) -> httpx.Client:
+    return httpx.Client(transport=_transport, timeout=timeout, follow_redirects=False)
 
 
 class FetchError(Exception):
@@ -56,13 +61,15 @@ def get_json(url: str, params: dict[str, Any] | None = None) -> Any:
     for attempt in range(3):
         _wait_turn(host)
         try:
-            with httpx.stream(
-                "GET",
-                url,
-                params=params,
-                headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
-                timeout=30,
-            ) as response:
+            with (
+                _client(30) as client,
+                client.stream(
+                    "GET",
+                    url,
+                    params=params,
+                    headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+                ) as response,
+            ):
                 if response.status_code in (429, 500, 502, 503, 504) and attempt < 2:
                     retry = response.headers.get("retry-after", "")
                     time.sleep(min(int(retry), 30) if retry.isdigit() else 2 * (attempt + 1))
@@ -95,7 +102,7 @@ def _public_address(host: str) -> str:
     return str(sorted(found, key=lambda a: ":" in str(a))[0])  # IPv4 first
 
 
-def _get_once(url: str, limit: int) -> tuple[int, str | None, bytes]:
+def _get_once(url: str, limit: int, seconds: int = 30) -> tuple[int, str | None, bytes]:
     parts = urlsplit(url)
     host = parts.hostname or ""
     if parts.scheme != "https" or parts.port not in (None, 443) or parts.username:
@@ -116,25 +123,26 @@ def _get_once(url: str, limit: int) -> tuple[int, str | None, bytes]:
         extensions["sni_hostname"] = host
     _wait_turn(host)
     try:
-        with httpx.stream(
-            "GET",
-            request_url,
-            headers={"User-Agent": USER_AGENT, "Host": host, "Accept": "text/html,*/*;q=0.5"},
-            timeout=15,
-            follow_redirects=False,
-            extensions=extensions,
-        ) as response:
+        with (
+            _client(15) as client,
+            client.stream(
+                "GET",
+                request_url,
+                headers={"User-Agent": USER_AGENT, "Host": host, "Accept": "text/html,*/*;q=0.5"},
+                extensions=extensions,
+            ) as response,
+        ):
             body = b""
             if not response.is_redirect:
-                body = _read(response, limit, time.monotonic() + 30)
+                body = _read(response, limit, time.monotonic() + seconds)
             return response.status_code, response.headers.get("location"), body
     except httpx.HTTPError as exc:
         raise FetchError("The site could not be reached.") from exc
 
 
-def _follow(url: str, limit: int) -> tuple[int, str, bytes]:
+def _follow(url: str, limit: int, seconds: int = 30) -> tuple[int, str, bytes]:
     for _ in range(5):
-        status, location, body = _get_once(url, limit)
+        status, location, body = _get_once(url, limit, seconds)
         if not location:
             return status, url, body
         url = urljoin(url, location)
@@ -162,3 +170,11 @@ def get_page(url: str) -> tuple[str, str]:
     if status != 200:
         raise FetchError(f"The page answered with status {status}.", status)
     return final, body.decode("utf-8", "replace")
+
+
+def get_file(url: str, limit: int) -> bytes:
+    """Download a published file from a fixed official source."""
+    status, _, body = _follow(url, limit, seconds=180)
+    if status != 200:
+        raise FetchError(f"The source answered with status {status}.", status)
+    return body
