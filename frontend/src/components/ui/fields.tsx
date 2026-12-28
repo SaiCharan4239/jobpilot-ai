@@ -22,7 +22,7 @@ export function Select({ className, ...props }: ComponentProps<"select">) {
 export function Check({ label, ...props }: ComponentProps<"input"> & { label: ReactNode }) {
   return (
     <label className="flex min-h-11 items-center gap-2.5 text-sm sm:min-h-8">
-      <input type="checkbox" className="size-[1.125rem] accent-primary" {...props} />
+      <input type="checkbox" className="size-[1.125rem] shrink-0 accent-primary" {...props} />
       {label}
     </label>
   );

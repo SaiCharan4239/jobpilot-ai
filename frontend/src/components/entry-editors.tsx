@@ -4,7 +4,7 @@
 
 import { Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Certification, Education, Experience, Project } from "@/lib/api";
+import type { Certification, Education, Experience, Project, SkillGroup } from "@/lib/api";
 import { TagInput } from "./tag-input";
 import { Button } from "./ui/button";
 import { Check, Field, Input, Textarea } from "./ui/fields";
@@ -111,6 +111,7 @@ export function ExperienceEditor(props: Editor<Experience>) {
   const blank: Experience = {
     company: null,
     title: null,
+    team: null,
     location: null,
     start_date: null,
     end_date: null,
@@ -126,10 +127,26 @@ export function ExperienceEditor(props: Editor<Experience>) {
           <Text label="Start" path={`experience.${i}.start_date`} placeholder="Mar 2021" value={job.start_date} onChange={(start_date) => set({ start_date })} />
           <Text label="End" path={`experience.${i}.end_date`} placeholder="Feb 2024 or Present" value={job.end_date} onChange={(end_date) => set({ end_date })} />
           <Text label="Location" path={`experience.${i}.location`} value={job.location} onChange={(location) => set({ location })} />
+          <Text label="Team or client" path={`experience.${i}.team`} value={job.team} onChange={(team) => set({ team })} />
           <div className="self-end">
             <Check label="I work here now" checked={job.is_current} onChange={(e) => set({ is_current: e.target.checked })} />
           </div>
           <LinesField label="Responsibilities and achievements" path={`experience.${i}.highlights`} items={job.highlights} onChange={(highlights) => set({ highlights })} />
+        </>
+      )}
+    </Entries>
+  );
+}
+
+export function SkillGroupsEditor(props: Editor<SkillGroup>) {
+  return (
+    <Entries {...props} blank={{ name: null, skills: [] }} noun="skill group">
+      {(group, set, i) => (
+        <>
+          <Text label="Group" path={`skill_groups.${i}.name`} placeholder="Cloud" value={group.name} onChange={(name) => set({ name })} className="sm:col-span-2" />
+          <Field label="Skills" path={`skill_groups.${i}.skills`} hint="Press Enter after each one" className="sm:col-span-2">
+            {(p) => <TagInput {...p} values={group.skills} onChange={(skills) => set({ skills })} />}
+          </Field>
         </>
       )}
     </Entries>

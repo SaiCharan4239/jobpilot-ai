@@ -340,6 +340,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/resumes/{resume_id}/read-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Again
+         * @description Read the stored file once more as a new version, and keep the edits made here.
+         */
+        post: operations["read_again_api_resumes__resume_id__read_again_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/resumes/{resume_id}/content": {
         parameters: {
             query?: never;
@@ -391,6 +411,26 @@ export interface paths {
          * @description Retry reading a file that failed or got stuck.
          */
         post: operations["parse_again_api_resumes__resume_id__versions__version_no__parse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/resumes/{resume_id}/versions/{version_no}/profile-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare Profile
+         * @description What copying this version to the profile would change.
+         */
+        get: operations["compare_profile_api_resumes__resume_id__versions__version_no__profile_changes_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -831,8 +871,13 @@ export interface components {
     schemas: {
         /** ApplyToProfile */
         ApplyToProfile: {
-            /** Sections */
-            sections: ("personal" | "experience" | "education" | "skills" | "projects" | "certifications" | "achievements")[];
+            /** Profile Version */
+            profile_version: number;
+            /**
+             * Changes
+             * @description Ids to take over
+             */
+            changes: string[];
         };
         /** Approve */
         Approve: {
@@ -931,6 +976,8 @@ export interface components {
             after: string[];
             /** Order */
             order?: number[] | null;
+            /** Groups */
+            groups?: components["schemas"]["SkillGroup"][] | null;
             /** Reason */
             reason: string;
             /**
@@ -1163,6 +1210,8 @@ export interface components {
             company?: string | null;
             /** Title */
             title?: string | null;
+            /** Team */
+            team?: string | null;
             /** Location */
             location?: string | null;
             /** Start Date */
@@ -1176,6 +1225,16 @@ export interface components {
             is_current: boolean;
             /** Highlights */
             highlights?: string[];
+        };
+        /**
+         * ExtraSection
+         * @description A section without fields of its own, such as volunteering or interests.
+         */
+        ExtraSection: {
+            /** Title */
+            title: string;
+            /** Items */
+            items?: string[];
         };
         /** FormatNote */
         FormatNote: {
@@ -1656,6 +1715,41 @@ export interface components {
              */
             search_paused: boolean;
         };
+        /**
+         * ProfileChange
+         * @description One difference between a resume and the profile.
+         */
+        ProfileChange: {
+            /** Id */
+            id: string;
+            /** Section */
+            section: string;
+            /** Label */
+            label: string;
+            /** Before */
+            before: string[];
+            /** After */
+            after: string[];
+            /**
+             * Yours
+             * @description The present value was typed in, not read from a file
+             */
+            yours: boolean;
+            /** Suggested */
+            suggested: boolean;
+            /**
+             * Kept
+             * @description Items of the present list that stay
+             */
+            kept: string[];
+        };
+        /** ProfileComparison */
+        ProfileComparison: {
+            /** Profile Version */
+            profile_version: number;
+            /** Changes */
+            changes: components["schemas"]["ProfileChange"][];
+        };
         /** ProfileDocument */
         ProfileDocument: {
             personal?: components["schemas"]["Personal"];
@@ -1822,6 +1916,11 @@ export interface components {
             education?: components["schemas"]["Education"][];
             /** Skills */
             skills?: string[];
+            /**
+             * Skill Groups
+             * @description If present, `skills` lists all of them
+             */
+            skill_groups?: components["schemas"]["SkillGroup"][];
             /** Projects */
             projects?: components["schemas"]["Project"][];
             /** Certifications */
@@ -1830,6 +1929,9 @@ export interface components {
             achievements?: string[];
             /** Languages */
             languages?: string[];
+            /** Extra Sections */
+            extra_sections?: components["schemas"]["ExtraSection"][];
+            style?: components["schemas"]["ResumeStyle"] | null;
         };
         /** ResumeContentUpdate */
         ResumeContentUpdate: {
@@ -1870,6 +1972,11 @@ export interface components {
             versions: components["schemas"]["ResumeVersionOut"][];
             /** @description Source of the latest tailored version */
             based_on: components["schemas"]["BasedOn"] | null;
+            /**
+             * Outdated
+             * @description The file was read by an earlier, less exact version
+             */
+            outdated: boolean;
         };
         /** ResumeOut */
         ResumeOut: {
@@ -1914,6 +2021,68 @@ export interface components {
             version_no: number;
             /** Tailored */
             tailored: boolean;
+        };
+        /**
+         * ResumeStyle
+         * @description How the uploaded file looks, so that documents made from it look alike.
+         */
+        ResumeStyle: {
+            /** Sections */
+            sections?: components["schemas"]["SectionStyle"][];
+            /** Pages */
+            pages?: number | null;
+            /**
+             * Paper
+             * @default a4
+             * @enum {string}
+             */
+            paper: "a4" | "letter";
+            /**
+             * Font
+             * @default sans
+             * @enum {string}
+             */
+            font: "sans" | "serif";
+            /** Font Size */
+            font_size?: number | null;
+            /** Margin */
+            margin?: number | null;
+            /** Accent */
+            accent?: string | null;
+            /**
+             * Centered
+             * @default false
+             */
+            centered: boolean;
+            /**
+             * Rules
+             * @default false
+             */
+            rules: boolean;
+            /**
+             * Company First
+             * @default false
+             */
+            company_first: boolean;
+            /**
+             * One Line
+             * @default false
+             */
+            one_line: boolean;
+            /**
+             * Dates Right
+             * @default false
+             */
+            dates_right: boolean;
+            /**
+             * Bold Labels
+             * @default false
+             */
+            bold_labels: boolean;
+            /** Bold Summary */
+            bold_summary?: string[];
+            /** Bold Points */
+            bold_points?: string[];
         };
         /** ResumeUpdate */
         ResumeUpdate: {
@@ -2067,6 +2236,21 @@ export interface components {
             /** Companies */
             companies: components["schemas"]["RunCompany"][];
         };
+        /** SectionStyle */
+        SectionStyle: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "summary" | "experience" | "education" | "skills" | "projects" | "certifications" | "achievements" | "languages" | "extra";
+            /** Title */
+            title: string;
+            /**
+             * Bullets
+             * @default true
+             */
+            bullets: boolean;
+        };
         /** SessionOut */
         SessionOut: {
             /**
@@ -2117,6 +2301,13 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** SkillGroup */
+        SkillGroup: {
+            /** Name */
+            name?: string | null;
+            /** Skills */
+            skills?: string[];
         };
         /** Skills */
         Skills: {
@@ -2941,6 +3132,39 @@ export interface operations {
             };
         };
     };
+    read_again_api_resumes__resume_id__read_again_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resume_id: string;
+            };
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumeDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     edit_api_resumes__resume_id__content_put: {
         parameters: {
             query?: never;
@@ -3033,6 +3257,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResumeVersionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_profile_api_resumes__resume_id__versions__version_no__profile_changes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resume_id: string;
+                version_no: number;
+            };
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileComparison"];
                 };
             };
             /** @description Validation Error */

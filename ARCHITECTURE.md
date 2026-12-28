@@ -63,6 +63,14 @@ version, so history stays as it was when submitted.
 **Resume versions.** An upload or an edit adds a version. Uploaded files are never modified, and are
 deleted only with the resume or the account.
 
+**The look of a resume is data too.** `services/resume/sections.py` finds the headings, also unusual ones
+that look like the others, and stores the look with the content (`ResumeContent.style`). `render.py` lays out
+every PDF and Word file from it, and steps down to 8 points to keep the number of pages.
+
+**A new reading never overwrites the user.** `services/resume/compare.py` compares three things: the present
+value, the new reading, and earlier readings of the user's files. A value that no reading contains was typed
+in. It stays, and the user can choose otherwise. This serves both "Read again" and "Copy to profile".
+
 **Nothing invented.** The resume is the source of truth. Claude returns schema-constrained output,
 then `services/resume/grounding.py` checks each value against the text of the file. Names, employers,
 titles, dates, skills and qualifications that do not occur in it are removed and listed as warnings.
@@ -189,7 +197,7 @@ Routes, all under `/api` (details in `docs/openapi.json`):
 |---|---|
 | Auth | `POST /auth/register`, `/resend-verification`, `/verify-email`, `/login`, `/logout`, `/forgot-password`, `/reset-password`, `/change-password`; `GET /auth/me`, `/auth/sessions`; `DELETE /auth/sessions/{id}` |
 | Profile | `GET` and `PATCH /profile`; `GET /profile/versions`, `/profile/versions/{n}`; `POST /profile/versions/{n}/restore` |
-| Resumes | `GET` and `POST /resumes`; `GET`, `PATCH` and `DELETE /resumes/{id}`; `POST /resumes/{id}/file`; `PUT /resumes/{id}/content`; `GET /resumes/{id}/versions/{n}`; `POST .../parse`, `.../apply-to-profile`; `GET .../download?format=original\|pdf\|docx` |
+| Resumes | `GET` and `POST /resumes`; `GET`, `PATCH` and `DELETE /resumes/{id}`; `POST /resumes/{id}/file`; `POST /resumes/{id}/read-again`; `PUT /resumes/{id}/content`; `GET /resumes/{id}/versions/{n}`; `POST .../parse`; `GET .../profile-changes`; `POST .../apply-to-profile`; `GET .../download?format=original\|pdf\|docx` |
 | Companies | `GET` and `POST /companies`; `PATCH` and `DELETE /companies/{id}`; `POST .../retry`, `.../choose` |
 | Jobs | `GET /jobs`, `/jobs/{id}`, `/jobs/summary`, `/jobs/countries`; `POST /jobs/score`, `/jobs/{id}/review` |
 | Job resumes | `GET /shortlist`; `PUT` and `DELETE /jobs/{id}/shortlist`; `GET`, `PUT` and `PATCH /jobs/{id}/resume`; `POST .../approve`, `.../approve-version`; `GET .../draft?format=pdf\|docx` |

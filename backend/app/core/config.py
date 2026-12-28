@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     resume_max_bytes: int = 5 * 1024 * 1024
     resume_max_pages: int = 20
     resumes_per_user: int = 25
-    pdf_font_dir: str = "/usr/share/fonts/truetype/dejavu"
+    pdf_font_dir: str = "/usr/share/fonts/truetype"
 
     @field_validator("frontend_url")
     @classmethod

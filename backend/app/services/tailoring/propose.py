@@ -5,6 +5,7 @@ kept only if `checks` finds nothing that the original does not say.
 """
 
 import logging
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -14,7 +15,7 @@ from pydantic import BaseModel
 from app.ai import claude
 from app.ai.embeddings import embed
 from app.models import Job
-from app.schemas.resume import ResumeContent
+from app.schemas.resume import ResumeContent, SkillGroup
 from app.schemas.tailoring import Change, Proposal
 from app.services.matching.analyze import Requirements, text_for_similarity
 from app.services.matching.claude import UNTRUSTED
@@ -168,23 +169,52 @@ def _order(values: list[Any], key: Callable[[int], Any]) -> list[int] | None:
     return None if order == list(range(len(values))) else order
 
 
+def _group_lines(groups: list[SkillGroup]) -> list[str]:
+    return [f"{g.name}: {', '.join(g.skills)}" if g.name else ", ".join(g.skills) for g in groups]
+
+
+def _regroup(groups: list[SkillGroup], added: list[str], rank: Callable) -> list[SkillGroup]:
+    """The same groups in the same order, each with the skills this job asks for first."""
+    out = [g.model_copy(deep=True) for g in groups]
+    if added:
+        vectors = embed([*(f"{g.name or ''}: {', '.join(g.skills)}" for g in groups), *added])
+        for i, skill in enumerate(added):
+            close = (
+                np.asarray(vectors[: len(groups)]) @ np.asarray(vectors[len(groups) + i])
+                if vectors is not None
+                else [0] * len(groups)
+            )
+            out[int(np.argmax(close))].skills.append(skill)
+    for g in out:
+        g.skills = sorted(g.skills, key=lambda s: -rank(s))
+    return out
+
+
 def _ordering(content: ResumeContent, job: Job, need: Requirements) -> list[Change]:
     changes: list[Change] = []
     required = {canonical(s).casefold() for s in need.required_skills}
     preferred = {canonical(s).casefold() for s in need.preferred_skills}
 
-    def rank(skill: str) -> int:
-        name = canonical(skill).casefold()
-        return 2 if name in required else 1 if name in preferred else 0
+    def names(skill: str) -> set[str]:
+        """ "AWS (Lambda, S3)" stands for AWS, Lambda and S3."""
+        parts = [skill, *re.split(r"[(),;]", skill)] if "(" in skill else [skill]
+        return {canonical(p.strip()).casefold() for p in parts if p.strip()}
 
-    listed = {canonical(s).casefold() for s in content.skills}
+    def rank(skill: str) -> int:
+        return 2 if names(skill) & required else 1 if names(skill) & preferred else 0
+
+    listed = {name for s in content.skills for name in names(s)}
     added = [
         s
         for s in analysis.shown_skills(content)
         if s.casefold() not in listed and s.casefold() in required | preferred
     ]
     skills = sorted([*content.skills, *added], key=lambda s: -rank(s))
-    if skills != content.skills and content.skills:
+    before, after, groups = content.skills, skills, None
+    if content.skill_groups:
+        groups = _regroup(content.skill_groups, added, rank)
+        before, after = _group_lines(content.skill_groups), _group_lines(groups)
+    if after != before and content.skills:
         reason = "Puts the skills that this job asks for first."
         if added:
             reason += f" Adds {', '.join(added)}, which your experience or projects already show."
@@ -193,8 +223,9 @@ def _ordering(content: ResumeContent, job: Job, need: Requirements) -> list[Chan
                 id="skills",
                 kind="skills",
                 label="Skills",
-                before=content.skills,
-                after=skills,
+                before=before,
+                after=after,
+                groups=groups,
                 reason=reason,
             )
         )
@@ -273,7 +304,10 @@ def apply(content: ResumeContent, changes: list[Change]) -> ResumeContent:
         if c.kind == "summary":
             out.summary = c.after[0]
         elif c.kind == "skills":
-            out.skills = c.after
+            if c.groups:
+                out.skill_groups = c.groups
+            else:
+                out.skills = c.after
         elif c.kind == "bullet":
             out.experience[c.entry].highlights[c.item] = c.after[0]
     for c in accepted:

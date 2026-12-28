@@ -83,7 +83,10 @@ def test_claude_output_is_grounded(fake_claude):
         ).split()
     }
     extraction = claude_parser._Extraction(
-        full_name="Ana Kovac", skills=["Kafka", "Blockchain"], **empty, **lists
+        full_name="Ana Kovac",
+        skill_groups=[{"name": None, "skills": ["Kafka", "Blockchain"]}],
+        **empty,
+        **lists,
     )
     calls = fake_claude(SimpleNamespace(stop_reason="end_turn", parsed_output=extraction))
     result = parser.parse_resume(pdf(), "application/pdf")

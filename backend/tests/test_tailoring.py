@@ -385,3 +385,24 @@ def test_analysis():
         assert expected in notes
     assert analysis.has_result("used by 300 merchants for $2 million")
     assert analysis.has_result("Served 300 customers") and not analysis.has_result("Since 2021")
+
+
+def test_skill_groups_stay_together():
+    content = ResumeContent(
+        skill_groups=[
+            {"name": "Cloud", "skills": ["Linux", "AWS (Lambda, S3)", "Docker"]},
+            {"name": "Languages", "skills": ["Java", "Python"]},
+        ],
+        experience=[
+            {"title": "Engineer", "company": "Acme", "highlights": ["Moved jobs to Kafka"]}
+        ],
+    )
+    need = Requirements(required_skills=["AWS", "Python", "Kafka"], preferred_skills=["Docker"])
+    [change] = propose._ordering(content, SimpleNamespace(title="", description=""), need)
+    assert change.kind == "skills" and "Adds Kafka" in change.reason
+    after = propose.apply(content, [change])
+    assert [g.name for g in after.skill_groups] == ["Cloud", "Languages"]
+    cloud, languages = (g.skills for g in after.skill_groups)
+    assert [s for s in cloud if s != "Kafka"] == ["AWS (Lambda, S3)", "Docker", "Linux"]
+    assert [s for s in languages if s != "Kafka"] == ["Python", "Java"]
+    assert after.skills == [*cloud, *languages] and after.skills.count("Kafka") == 1

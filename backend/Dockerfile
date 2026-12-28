@@ -1,6 +1,6 @@
 FROM python:3.13-slim
-# Unicode font for generated PDFs
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core \
+# Fonts for generated PDFs: Liberation looks like Arial and Times, DejaVu has rarer characters
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core fonts-liberation \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1

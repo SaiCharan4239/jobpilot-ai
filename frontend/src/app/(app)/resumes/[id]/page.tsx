@@ -13,6 +13,7 @@ import {
   ExperienceEditor,
   LinesField,
   ProjectsEditor,
+  SkillGroupsEditor,
 } from "@/components/entry-editors";
 import { SaveBar } from "@/components/save-bar";
 import { TagInput } from "@/components/tag-input";
@@ -52,8 +53,8 @@ function Downloads({ base, version }: { base: string; version: ResumeVersion }) 
   return (
     <div className="flex flex-wrap gap-2">
       {version.source === "upload" && link("original", "Original file")}
-      {version.content && link("pdf", "Text-only PDF")}
-      {version.content && link("docx", "Word")}
+      {version.content && link("pdf", "PDF with your changes")}
+      {version.content && link("docx", "Word with your changes")}
     </div>
   );
 }
@@ -123,9 +124,17 @@ function ContentEditor({
       </Section>
       <Section title="Skills and languages">
         <div className="grid gap-5">
-          <Field label="Skills" path="skills" hint="Press Enter after each one">
-            {(p) => <TagInput {...p} values={value.skills} onChange={(skills) => set({ skills })} />}
-          </Field>
+          {value.skill_groups.length > 0 ? (
+            <SkillGroupsEditor
+              items={value.skill_groups}
+              // The server lists the skills of all groups. Without groups there are none.
+              onChange={(skill_groups) => set({ skill_groups, skills: [] })}
+            />
+          ) : (
+            <Field label="Skills" path="skills" hint="Press Enter after each one">
+              {(p) => <TagInput {...p} values={value.skills} onChange={(skills) => set({ skills })} />}
+            </Field>
+          )}
           <Field label="Languages you speak" path="languages" hint="Press Enter after each one">
             {(p) => <TagInput {...p} values={value.languages} onChange={(languages) => set({ languages })} />}
           </Field>
@@ -143,6 +152,16 @@ function ContentEditor({
       <Section title="Achievements">
         <LinesField label="Achievements" path="achievements" items={value.achievements} onChange={(achievements) => set({ achievements })} />
       </Section>
+      {value.extra_sections.map((extra, i) => (
+        <Section key={i} title={extra.title}>
+          <LinesField
+            label="Text"
+            path={`extra_sections.${i}.items`}
+            items={extra.items}
+            onChange={(items) => set({ extra_sections: value.extra_sections.map((x, n) => (n === i ? { ...x, items } : x)) })}
+          />
+        </Section>
+      ))}
       <SaveBar
         dirty={dirty}
         saving={saving}
@@ -170,6 +189,14 @@ export default function ResumePage({ params }: { params: Promise<{ id: string }>
     refreshInterval: (v) => (v?.parse_status === "pending" ? 1500 : 0),
   });
 
+  // Reading a file can add a version with the edits made here, so look for it afterwards.
+  const status = version.data?.parse_status;
+  const listed = resume.data?.versions.find((x) => x.version_no === version.data?.version_no)?.parse_status;
+  const refresh = resume.mutate;
+  useEffect(() => {
+    if (listed === "pending" && status && status !== "pending") void refresh();
+  }, [listed, status, refresh]);
+
   const error = resume.error ?? version.error;
   if (error && !resume.data) {
     return error instanceof ApiError && [404, 422].includes(error.status) ? (
@@ -196,6 +223,15 @@ export default function ResumePage({ params }: { params: Promise<{ id: string }>
     try {
       show(await api<ResumeDetail>("PATCH", base, body));
       toast.success(done);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  }
+
+  async function readAgain() {
+    try {
+      show(await api<ResumeDetail>("POST", `${base}/read-again`));
+      toast.success("Reading the file again");
     } catch (e) {
       toast.error(errorMessage(e));
     }
@@ -246,6 +282,19 @@ export default function ResumePage({ params }: { params: Promise<{ id: string }>
         />
       </PageHeader>
 
+      {r.outdated && (
+        <div role="note" className="mb-4 grid justify-items-start gap-3 rounded-lg border border-primary p-4 sm:p-5">
+          <div>
+            <h2 className="font-bold">Read this file again</h2>
+            <p className="mt-1 max-w-prose text-sm">
+              JobPilot reads resumes more exactly now, and makes documents that look like your file. What you typed here is kept.
+            </p>
+          </div>
+          <Button disabled={dirty} onClick={() => void readAgain()}>
+            Read again
+          </Button>
+        </div>
+      )}
       <div className="grid gap-4 rounded-lg bg-muted p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-3">
           <label htmlFor="version" className="text-sm font-semibold">
@@ -341,7 +390,7 @@ export default function ResumePage({ params }: { params: Promise<{ id: string }>
                   : "You are looking at an earlier version. Saving a change to it makes a new latest version."}
               </p>
               {!r.is_tailored && (
-                <ApplyDialog path={`${base}/versions/${v.version_no}/apply-to-profile`} content={v.content} disabled={dirty} />
+                <ApplyDialog path={`${base}/versions/${v.version_no}`} disabled={dirty} />
               )}
             </div>
             <ContentEditor

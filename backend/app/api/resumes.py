@@ -13,6 +13,7 @@ from app.schemas.profile import ProfileOut
 from app.schemas.resume import (
     ApplyToProfile,
     BasedOn,
+    ProfileComparison,
     ResumeContent,
     ResumeContentUpdate,
     ResumeDetail,
@@ -22,7 +23,7 @@ from app.schemas.resume import (
     ResumeVersionOut,
 )
 from app.services.matching.service import refresh_matches
-from app.services.profile import apply_resume
+from app.services.profile import apply_resume, compare_with_resume
 from app.services.resume import render, service
 from app.services.resume.extract import DOCX, PDF
 from app.services.storage import get_store
@@ -59,6 +60,7 @@ def _detail(r: Resume) -> ResumeDetail:
         )
         if source
         else None,
+        outdated=service.outdated(r),
     )
 
 
@@ -135,6 +137,17 @@ def replace(
     return _detail(resume)
 
 
+@router.post("/{resume_id}/read-again", status_code=201)
+def read_again(
+    resume_id: uuid.UUID, user: CurrentUser, db: Db, tasks: BackgroundTasks
+) -> ResumeDetail:
+    """Read the stored file once more as a new version, and keep the edits made here."""
+    enforce("upload", str(user.id), 20, 3600)
+    resume, version = service.read_again(db, user.id, resume_id)
+    tasks.add_task(service.run_parse, version.id)
+    return _detail(resume)
+
+
 @router.put("/{resume_id}/content")
 def edit(
     resume_id: uuid.UUID, body: ResumeContentUpdate, user: CurrentUser, db: Db
@@ -163,6 +176,15 @@ def parse_again(
     return _version(version)
 
 
+@router.get("/{resume_id}/versions/{version_no}/profile-changes")
+def compare_profile(
+    resume_id: uuid.UUID, version_no: int, user: CurrentUser, db: Db
+) -> ProfileComparison:
+    """What copying this version to the profile would change."""
+    version = service.get_version(db, user.id, resume_id, version_no)
+    return compare_with_resume(db, user.id, _content(version))
+
+
 @router.post("/{resume_id}/versions/{version_no}/apply-to-profile")
 def apply_to_profile(
     resume_id: uuid.UUID,
@@ -173,7 +195,7 @@ def apply_to_profile(
     tasks: BackgroundTasks,
 ) -> ProfileOut:
     version = service.get_version(db, user.id, resume_id, version_no)
-    profile = apply_resume(db, user.id, _content(version), list(body.sections))
+    profile = apply_resume(db, user.id, _content(version), body.profile_version, body.changes)
     tasks.add_task(refresh_matches, user.id)
     return profile
 

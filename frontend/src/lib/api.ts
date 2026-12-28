@@ -21,7 +21,9 @@ export type Experience = Schemas["Experience"];
 export type Education = Schemas["Education"];
 export type Project = Schemas["Project"];
 export type Certification = Schemas["Certification"];
-export type ApplySection = Schemas["ApplyToProfile"]["sections"][number];
+export type SkillGroup = Schemas["SkillGroup"];
+export type ProfileComparison = Schemas["ProfileComparison"];
+export type ProfileChange = Schemas["ProfileChange"];
 
 export type Company = Schemas["CompanyOut"];
 export type CompanyCreate = components["schemas"]["CompanyCreate"];

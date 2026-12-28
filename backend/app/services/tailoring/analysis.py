@@ -20,13 +20,16 @@ def text_of(content: ResumeContent) -> str:
     """All statements in a resume, without name and contact details."""
     lines = [content.headline, content.summary, ", ".join(content.skills)]
     for job in content.experience:
-        lines += [job.title, job.company, *job.highlights]
+        lines += [job.title, job.company, job.team, *job.highlights]
     for project in content.projects:
         lines += [project.name, project.description, ", ".join(project.technologies)]
     for school in content.education:
         lines += [school.degree, school.specialization, school.institution, *school.achievements]
     lines += [c.name for c in content.certifications]
     lines += [*content.achievements, *content.languages]
+    for extra in content.extra_sections:
+        lines += [extra.title, *extra.items]
+    lines += [group.name for group in content.skill_groups]
     return "\n".join(line for line in lines if line)
 
 

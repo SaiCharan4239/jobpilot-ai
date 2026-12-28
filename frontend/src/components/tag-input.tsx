@@ -51,7 +51,7 @@ export function TagInput({
   function add(text: string) {
     const known = new Set(values.map((v) => v.toLowerCase()));
     const added = text
-      .split(/[,\n]/)
+      .split(/,(?![^()\n]*\))|\n/) // not at commas inside brackets
       .map((t) => t.trim())
       .filter((t) => t && !known.has(t.toLowerCase()) && known.add(t.toLowerCase()));
     if (added.length) onChange([...values, ...added]);

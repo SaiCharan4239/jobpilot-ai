@@ -13,6 +13,7 @@ from app.core.errors import ApiError, not_found
 from app.models import Resume, ResumeVersion, ShortlistedJob, User
 from app.schemas.resume import ResumeContent, ResumeUpdate
 from app.services import audit
+from app.services.resume.compare import carry_over
 from app.services.resume.extract import ExtractionError, detect_type
 from app.services.resume.parser import parse_resume
 from app.services.storage import get_store
@@ -121,6 +122,29 @@ def replace_file(
     return resume, version
 
 
+def _latest_upload(resume: Resume) -> ResumeVersion | None:
+    return next((v for v in reversed(resume.versions) if v.source == "upload"), None)
+
+
+def outdated(resume: Resume) -> bool:
+    """Whether the file was read by a version of the app that lost its headings and look."""
+    version = _latest_upload(resume)
+    return bool(version and version.parse_status == "done" and "style" not in version.content)
+
+
+def read_again(
+    db: Session, user_id: uuid.UUID, resume_id: uuid.UUID
+) -> tuple[Resume, ResumeVersion]:
+    """Read the stored file once more, as a new version. `run_parse` keeps the user's edits."""
+    version = _latest_upload(get_resume(db, user_id, resume_id))
+    if version is None or not version.storage_key:
+        raise ApiError(409, "no_file", "This resume has no file to read.")
+    if version.parse_status == "pending":
+        raise ApiError(409, "parse_pending", "This file is being read now.")
+    data = get_store().load(version.storage_key)
+    return replace_file(db, user_id, resume_id, version.filename or "resume", data)
+
+
 def save_edit(
     db: Session,
     user_id: uuid.UUID,
@@ -137,7 +161,7 @@ def save_edit(
     if latest.parse_status == "pending":
         raise ApiError(409, "parse_pending", "Wait until the file has been read.")
     document = content.model_dump(mode="json")
-    if document != latest.content:
+    if latest.content is None or content != ResumeContent.model_validate(latest.content):
         resume.versions.append(
             ResumeVersion(
                 version_no=base_version + 1,
@@ -248,6 +272,37 @@ def request_parse(
     return version
 
 
+def _keep_edits(db: Session, version: ResumeVersion) -> None:
+    """The same file was read again: add a version with the edits made after the last reading."""
+    resume = version.resume
+    db.execute(select(Resume.id).where(Resume.id == resume.id).with_for_update())
+    earlier = [v for v in resume.versions if v.version_no < version.version_no]
+    uploads = [v for v in earlier if v.source == "upload" and v.content]
+    if (
+        not earlier
+        or earlier[-1].source != "edit"
+        or resume.versions[-1] is not version
+        or all(v.sha256 != version.sha256 for v in uploads)
+    ):
+        return
+    reading = ResumeContent.model_validate(version.content)
+    content, notes = carry_over(
+        ResumeContent.model_validate(earlier[-1].content),
+        reading,
+        [ResumeContent.model_validate(v.content) for v in uploads],
+    )
+    if content != reading:
+        resume.versions.append(
+            ResumeVersion(
+                version_no=version.version_no + 1,
+                source="edit",
+                parse_status="done",
+                warnings=[note[:500] for note in notes],
+                content=content.model_dump(mode="json"),
+            )
+        )
+
+
 def run_parse(version_id: uuid.UUID) -> None:
     """Background job. No database connection is held while the file is being read."""
     with SessionLocal() as db:
@@ -280,3 +335,12 @@ def run_parse(version_id: uuid.UUID) -> None:
             .values(**values)
         )
         db.commit()
+        # Afterwards, so that a problem here cannot lose the reading.
+        version = db.get(ResumeVersion, version_id)
+        if version and version.parse_status == "done":
+            try:
+                _keep_edits(db, version)
+                db.commit()
+            except Exception:
+                db.rollback()
+                log.exception("Edits were not carried over to version %s", version_id)

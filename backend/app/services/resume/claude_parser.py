@@ -19,15 +19,21 @@ checked against the source, and any value that does not occur in it is discarded
 resume does not state something.
 - highlights and achievements: one entry per bullet or sentence, verbatim, without the bullet \
 character. Rejoin lines that were wrapped by the page layout.
-- skills: every skill the resume lists, one per entry, without category labels.
+- skill_groups: every skill the resume lists, one per entry, in the order and under the category \
+labels of the resume. One group with a null name if there are no labels. Text in brackets belongs \
+to its skill, as in "AWS (Lambda, S3)".
+- team: the team, client, product or programme named below a job, if there is one.
+- grade: as written, with its label, such as "GPA: 3.8/4.0".
 - is_current: true only if the resume says the job is ongoing, for example "Present".
 - achievements at the top level: awards, publications and honours that do not belong to a \
-specific job or degree."""
+specific job or degree. Leave out sections about interests, volunteering and references; the \
+program copies those itself."""
 
 
 class _Experience(BaseModel):
     company: str | None
     title: str | None
+    team: str | None
     location: str | None
     start_date: str | None
     end_date: str | None
@@ -43,6 +49,11 @@ class _Education(BaseModel):
     end_date: str | None
     grade: str | None
     achievements: list[str]
+
+
+class _SkillGroup(BaseModel):
+    name: str | None
+    skills: list[str]
 
 
 class _Project(BaseModel):
@@ -68,7 +79,7 @@ class _Extraction(BaseModel):
     summary: str | None
     experience: list[_Experience]
     education: list[_Education]
-    skills: list[str]
+    skill_groups: list[_SkillGroup]
     projects: list[_Project]
     certifications: list[_Certification]
     achievements: list[str]
@@ -77,4 +88,7 @@ class _Extraction(BaseModel):
 
 def parse(text: str, links: list[str]) -> dict[str, Any]:
     data = {"resume_text": text, "embedded_links": links}
-    return claude.structured(SYSTEM, data, _Extraction).model_dump()
+    raw = claude.structured(SYSTEM, data, _Extraction).model_dump()
+    if not any(group["name"] for group in raw["skill_groups"]):
+        raw["skills"] = [s for group in raw.pop("skill_groups") for s in group["skills"]]
+    return raw

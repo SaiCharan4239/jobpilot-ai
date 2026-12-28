@@ -95,7 +95,7 @@ test("new and closed jobs show up after a check", async ({ page }) => {
   await page.getByRole("button", { name: `Edit ${board}` }).click();
   await page.getByLabel("Category").fill("Dream job");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Dream job")).toBeVisible();
+  await expect(page.getByText("Dream job", { exact: true })).toBeVisible();
   await page.getByLabel(`Include ${board} in searches`).uncheck();
   await expect(page.getByLabel(`Include ${board} in searches`)).not.toBeChecked();
   await page.getByRole("button", { name: `Remove ${board}` }).click();

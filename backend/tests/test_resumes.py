@@ -126,10 +126,12 @@ def test_apply_to_profile_only_touches_chosen_sections(client):
         json={"base_version": 1, "personal": {"nationality": "HR", "location": "Split"}},
     )
     rid = upload(client).json()["id"]
-    r = client.post(
-        f"/api/resumes/{rid}/versions/1/apply-to-profile",
-        json={"sections": ["personal", "skills"]},
-    )
+    found = client.get(f"/api/resumes/{rid}/versions/1/profile-changes").json()
+    chosen = [c["id"] for c in found["changes"] if c["section"] in ("personal", "skills")]
+    path = f"/api/resumes/{rid}/versions/1/apply-to-profile"
+    stale = client.post(path, json={"profile_version": 1, "changes": chosen})
+    assert stale.status_code == 409
+    r = client.post(path, json={"profile_version": found["profile_version"], "changes": chosen})
     profile = r.json()["profile"]
     assert profile["personal"]["full_name"] == "Ana Kovac"
     assert profile["personal"]["linkedin_url"] == "https://linkedin.com/in/anakovac"

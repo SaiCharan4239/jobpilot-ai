@@ -64,6 +64,35 @@ test("new user: sign up, upload a resume, review it, complete the profile", asyn
   await expect(page.getByText("Netherlands, Singapore")).toBeVisible();
 });
 
+test("a new reading corrects the profile, and keeps what was typed", async ({ page }) => {
+  await signUp(page, uniqueEmail("lena"));
+  await page.goto("/resumes");
+  await page.locator("input[type=file]").setInputFiles(join(__dirname, "one-page-resume.pdf"));
+  await expect(page.getByLabel("Team or client").first()).toHaveValue("Cold Chain Programme (Retail)");
+  await expect(page.getByLabel("Group", { exact: true }).first()).toHaveValue("Planning & Logistics");
+  await expect(page.getByRole("heading", { name: "COMMUNITY WORK" })).toBeVisible();
+  await page.getByLabel("Location").first().fill("Graz, Styria");
+  await page.getByRole("button", { name: "Save as new version" }).click();
+  await expect(page.getByLabel("Version")).toHaveValue("2");
+  await page.getByRole("button", { name: "Copy to profile" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Copy to profile" }).click();
+  await expect(page.getByText("Profile updated")).toBeVisible();
+
+  // The same file once more: the edit made here goes into a version of its own.
+  await page.locator("input[type=file]").setInputFiles(join(__dirname, "one-page-resume.pdf"));
+  await expect(page.getByLabel("Version")).toHaveValue("4");
+  await expect(page.getByLabel("Location").first()).toHaveValue("Graz, Styria");
+  await expect(page.getByText("Kept what you typed for Location")).toBeVisible();
+
+  await page.getByLabel("Version").selectOption("3");
+  await expect(page.getByLabel("Location").first()).toHaveValue("Graz, Austria");
+  await page.getByRole("button", { name: "Copy to profile" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("You typed this")).toBeVisible();
+  await expect(dialog.getByLabel("Location")).not.toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Copy to profile" })).toBeDisabled();
+});
+
 test("profile history can be restored", async ({ page }) => {
   await signUp(page, uniqueEmail("history"));
   await page.goto("/profile");

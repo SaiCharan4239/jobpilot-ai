@@ -3,7 +3,7 @@
 import { ArrowLeft, Check, Download, Pencil, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
 import { Button } from "@/components/ui/button";
@@ -298,7 +298,7 @@ function ChangeItem({
 
 function Side({ change, values }: { change: ResumeChange; values: string[] }) {
   if (!values.length) return <p className="text-muted-foreground">Nothing</p>;
-  if (change.kind === "skills") return <p>{values.join(", ")}</p>;
+  if (change.kind === "skills" && !change.groups) return <p>{values.join(", ")}</p>;
   if (values.length === 1) return <p className="break-words">{values[0]}</p>;
   return (
     <ol className="grid list-decimal gap-1 pl-5">
@@ -313,8 +313,19 @@ function Side({ change, values }: { change: ResumeChange; values: string[] }) {
 
 const join = (values: (string | null)[], by = ", ") => values.filter(Boolean).join(by);
 
+const TITLES = {
+  summary: "Summary",
+  skills: "Skills",
+  experience: "Experience",
+  projects: "Projects",
+  education: "Education",
+  certifications: "Certifications",
+  achievements: "Achievements",
+  languages: "Languages",
+};
+
+/** The text of a resume, with the headings and their order from the uploaded file. */
 function ResumeView({ content: c }: { content: ResumeContent }) {
-  const heading = (text: string) => <h4 className="mt-4 border-b pb-1 font-bold">{text}</h4>;
   const points = (items: string[]) =>
     items.length > 0 && (
       <ul className="list-disc pl-5">
@@ -323,45 +334,74 @@ function ResumeView({ content: c }: { content: ResumeContent }) {
         ))}
       </ul>
     );
-  return (
-    <div className="grid gap-2 rounded-lg border p-5 text-sm break-words sm:p-8">
-      <p className="text-xl font-extrabold">{c.full_name}</p>
-      {c.headline && <p>{c.headline}</p>}
-      <p className="text-muted-foreground">{join([c.email, c.phone, c.location, ...c.links], " | ")}</p>
-      {c.summary && heading("Summary")}
-      {c.summary && <p>{c.summary}</p>}
-      {c.skills.length > 0 && heading("Skills")}
-      {c.skills.length > 0 && <p>{c.skills.join(", ")}</p>}
-      {c.experience.length > 0 && heading("Experience")}
-      {c.experience.map((e, i) => (
+  const dates = (start: string | null, end: string | null) => join([start, end], " – ");
+  const parts: Record<keyof typeof TITLES, ReactNode> = {
+    summary: c.summary && <p>{c.summary}</p>,
+    skills: c.skill_groups.length
+      ? c.skill_groups.map((g, i) => (
+          <p key={i}>
+            {g.name && <strong>{g.name}: </strong>}
+            {g.skills.join(", ")}
+          </p>
+        ))
+      : c.skills.join(", "),
+    experience: c.experience.length > 0 &&
+      c.experience.map((e, i) => (
         <div key={i}>
-          <p className="font-semibold">{join([e.title, e.company])}</p>
-          <p className="text-muted-foreground">{join([e.location, join([e.start_date, e.end_date ?? (e.is_current ? "Present" : null)], " – ")], " | ")}</p>
+          <p className="font-semibold">{join(c.style?.company_first ? [e.company, e.title] : [e.title, e.company])}</p>
+          <p className="text-muted-foreground">{join([e.location, dates(e.start_date, e.end_date ?? (e.is_current ? "Present" : null))], " | ")}</p>
+          {e.team && <p className="italic">{e.team}</p>}
           {points(e.highlights)}
         </div>
-      ))}
-      {c.projects.length > 0 && heading("Projects")}
-      {c.projects.map((p, i) => (
+      )),
+    projects: c.projects.length > 0 &&
+      c.projects.map((p, i) => (
         <div key={i}>
           <p className="font-semibold">{p.name}</p>
           {p.description && <p>{p.description}</p>}
           {p.technologies.length > 0 && <p className="text-muted-foreground">Technologies: {p.technologies.join(", ")}</p>}
         </div>
-      ))}
-      {c.education.length > 0 && heading("Education")}
-      {c.education.map((e, i) => (
+      )),
+    education: c.education.length > 0 &&
+      c.education.map((e, i) => (
         <div key={i}>
           <p className="font-semibold">{join([e.degree, e.specialization])}</p>
-          <p className="text-muted-foreground">{join([e.institution, join([e.start_date, e.end_date], " – ")], " | ")}</p>
+          <p className="text-muted-foreground">{join([e.institution, dates(e.start_date, e.end_date), e.grade], " | ")}</p>
           {points(e.achievements)}
         </div>
-      ))}
-      {c.certifications.length > 0 && heading("Certifications")}
-      {points(c.certifications.map((x) => join([x.name, x.issuer, x.date])))}
-      {c.achievements.length > 0 && heading("Achievements")}
-      {points(c.achievements)}
-      {c.languages.length > 0 && heading("Languages")}
-      {c.languages.length > 0 && <p>{c.languages.join(", ")}</p>}
+      )),
+    certifications: points(c.certifications.map((x) => join([x.name, x.issuer, x.date]))),
+    achievements: points(c.achievements),
+    languages: c.languages.join(", "),
+  };
+  const own = c.style?.sections ?? [];
+  const keys = Object.keys(TITLES) as (keyof typeof TITLES)[];
+  const sections = [
+    ...own.map((s) => ({
+      title: s.title,
+      body: s.key === "extra" ? points(c.extra_sections.find((x) => x.title === s.title)?.items ?? []) : parts[s.key],
+    })),
+    ...keys.filter((key) => !own.some((s) => s.key === key)).map((key) => ({ title: TITLES[key], body: parts[key] })),
+    ...c.extra_sections
+      .filter((x) => !own.some((s) => s.key === "extra" && s.title === x.title))
+      .map((x) => ({ title: x.title, body: points(x.items) })),
+  ];
+  return (
+    <div className="grid gap-2 rounded-lg border p-5 text-sm break-words sm:p-8">
+      <div className={cn("grid gap-1", c.style?.centered && "text-center")}>
+        <p className="text-xl font-extrabold">{c.full_name}</p>
+        {c.headline && <p className="font-semibold">{c.headline}</p>}
+        <p className="text-muted-foreground">{join([c.location, c.email, c.phone, ...c.links], " | ")}</p>
+      </div>
+      {sections.map(
+        ({ title, body }) =>
+          body && (
+            <section key={title} className="grid gap-2">
+              <h4 className="mt-4 border-b pb-1 font-bold">{title}</h4>
+              {body}
+            </section>
+          ),
+      )}
     </div>
   );
 }

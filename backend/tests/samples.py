@@ -6,7 +6,7 @@ from docx import Document
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfgen import canvas
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Table
+from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Table
 
 LINES = [
     "Ana Kovac",
@@ -132,3 +132,78 @@ OPERATIONS = [
     "change management",
     "Site Reliability",
 ]
+
+
+DUTIES = {
+    "Delivery planning": "Planned the routes of 40 vans in three cities and cut late deliveries "
+    "from 9% to 4% within one year of taking over the planning desk",
+    "Supplier contracts": "Negotiated yearly contracts with eleven suppliers, with fixed prices "
+    "for fuel, tyres and repairs",
+    "Reporting": "Built the weekly report on stock, damage and returns that all depots use now",
+}
+GROUPS = {
+    "Planning & Logistics": ["Route planning", "fleet management", "SAP (MM, SD, WM)", "Kanban"],
+    "Data": ["Excel", "SQL", "Power BI"],
+}
+
+
+def compact_pdf(points: int = 12, serif: bool = False) -> bytes:
+    """One full page with a centred header, lines below the headings and words in bold."""
+    font = "Times-Roman" if serif else "Helvetica"
+    strong = "Times-Bold" if serif else "Helvetica-Bold"
+    slanted = "Times-Italic" if serif else "Helvetica-Oblique"
+    out = io.BytesIO()
+    doc = SimpleDocTemplate(
+        out, pagesize=A4, leftMargin=40, rightMargin=40, topMargin=28, bottomMargin=28
+    )
+    text = ParagraphStyle("text", fontName=font, fontSize=9, leading=11.2, spaceAfter=2)
+    middle = ParagraphStyle("middle", parent=text, alignment=1)
+    name = ParagraphStyle("name", parent=middle, fontName=strong, fontSize=16, leading=20)
+    bold = ParagraphStyle("bold", parent=text, fontName=strong)
+    heading = ParagraphStyle("heading", parent=bold, fontSize=10.5, leading=13, spaceBefore=5)
+    point = ParagraphStyle("point", parent=text, leftIndent=10, bulletIndent=1)
+
+    def section(title: str) -> list:
+        return [Paragraph(title, heading), HRFlowable(width="100%", thickness=0.7, spaceAfter=3)]
+
+    duties = [f"<b>{label}:</b> {duty}." for label, duty in DUTIES.items()]
+    doc.build(
+        [
+            Paragraph("LENA HARTWIG", name),
+            Paragraph("Logistics Manager | Supply Chain | Fleet Operations", middle),
+            Paragraph("Graz, Austria | lena@example.com | +43 660 0000000", middle),
+            *section("PROFESSIONAL SUMMARY"),
+            Paragraph(
+                "Logistics manager with nine years of experience in <b>fleet operations</b> and "
+                "<b>supplier contracts</b> for food companies. Used to tight schedules, small "
+                "margins and teams that work in shifts, and at home in <b>route planning</b>.",
+                text,
+            ),
+            *section("PROFESSIONAL EXPERIENCE"),
+            Paragraph(
+                "Alpenfrucht | Logistics Manager (Fresh Food / Export) | Mar 2020 – Present", bold
+            ),
+            Paragraph(
+                "Cold Chain Programme (Retail)", ParagraphStyle("i", parent=text, fontName=slanted)
+            ),
+            *(Paragraph(duties[i % 3], point, bulletText="•") for i in range(points)),
+            Paragraph("Murtal Transport | Planner | Aug 2015 – Feb 2020", bold),
+            Paragraph("Planned shifts for 25 drivers.", point, bulletText="•"),
+            *section("TECHNICAL SKILLS"),
+            *(
+                Paragraph(f"<b>{k.replace('&', '&amp;')}:</b> {', '.join(v)}", text)
+                for k, v in GROUPS.items()
+            ),
+            *section("EDUCATION"),
+            Paragraph(
+                "<b>BSc, Business Logistics</b> | Steyr College, Steyr | 2012 – 2015 "
+                "| GPA: 3.6/4.0",
+                text,
+            ),
+            *section("AWARDS &amp; RECOGNITION"),
+            Paragraph("Depot of the Year (2022); Safety Award (2019).", text),
+            *section("COMMUNITY WORK"),
+            Paragraph("Drives the van of the local food bank on Saturdays", point, bulletText="•"),
+        ]
+    )
+    return out.getvalue()

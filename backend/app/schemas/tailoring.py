@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from pydantic import Field, StringConstraints
 
 from app.schemas.common import Strict
-from app.schemas.resume import ResumeContent
+from app.schemas.resume import ResumeContent, SkillGroup
 
 Choice = Literal["tailor", "existing", "preview"]
 Status = Literal["choose", "pending", "failed", "review", "approved"]
@@ -24,6 +24,7 @@ class Change(Strict):
     before: list[str]
     after: list[str]
     order: list[int] | None = None
+    groups: list[SkillGroup] | None = None  # the skills by group, if the resume groups them
     reason: str
     decision: Decision = "accepted"
     edited: bool = False

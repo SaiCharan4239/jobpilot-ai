@@ -11,8 +11,9 @@ backend logic, database storage, a usable screen and tests.
 - [x] Job preferences
 - [x] Profile versions, with history and restore
 - [x] Resume upload (PDF, DOCX), reading, review, versions, main resume, replacement, deletion
-- [x] Text-only PDF and Word downloads
-- [x] Copy reviewed resume sections into the profile
+- [x] PDF and Word downloads that follow the uploaded file: headings and their order, fonts, sizes, bold words, number of pages
+- [x] Read a file again after the reader improved, and keep the edits made in the app
+- [x] Copy reviewed resume content into the profile, change by change; what the user typed is marked and stays by default
 - [x] Data export and account deletion
 - [x] Encryption at rest, rate limits, audit log, user isolation tests
 
@@ -22,6 +23,10 @@ Known limitations:
 - Resend is untested against the live service. SMTP is tested with Mailpit, and S3 with moto.
 - Scanned or image-only resumes are refused, with an explanation.
 - The rule-based reader expects common English section headings. Other layouts need Claude or edits.
+- Made documents have one column. Columns, tables, icons and photos of the uploaded file are not
+  copied, on purpose, as many applicant tracking systems cannot read them.
+- Values from before a user removed them by hand can come back when a file is read again. Removed
+  skills and points stay removed.
 - Generated PDFs cover Latin, Greek and Cyrillic, but not Chinese, Japanese, Korean or Indic scripts.
 - "Pause my job search" is stored, but there is no search to pause until Phase 5.
 - Expired sessions and email tokens are refused, but are only cleaned up when the user logs in or asks

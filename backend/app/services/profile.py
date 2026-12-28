@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, not_found
-from app.models import Resume, UserPreferences, UserProfile, UserProfileVersion
+from app.models import Resume, ResumeVersion, UserPreferences, UserProfile, UserProfileVersion
 from app.schemas.profile import (
     Completeness,
     MissingItem,
@@ -17,8 +17,9 @@ from app.schemas.profile import (
     ProfileOut,
     ProfileUpdate,
 )
-from app.schemas.resume import ResumeContent
+from app.schemas.resume import ProfileChange, ProfileComparison, ResumeContent
 from app.services import audit
+from app.services.resume.compare import Difference, Document, compare, document_of, take_over
 
 PREFERENCE_FIELDS = tuple(Preferences.model_fields)
 
@@ -194,42 +195,61 @@ def restore_version(
     )
 
 
-def apply_resume(
-    db: Session, user_id: uuid.UUID, content: ResumeContent, sections: list[str]
-) -> ProfileOut:
-    """Copy chosen resume sections into the profile. Empty resume fields never erase data."""
-    profile, _ = _load(db, user_id)
-    base_version = profile.version_no
-    current = ProfileDocument.model_validate(profile.document)
-    changes: dict[str, Any] = {}
+def _comparable(document: ProfileDocument) -> Document:
+    data = document.model_dump(mode="json")
+    keys = ("personal", "experience", "education", "projects", "certifications", "achievements")
+    return {**{key: data[key] for key in keys}, "skills": data["skills"]["technical"]}
 
-    if "personal" in sections:
-        personal = current.personal.model_dump(mode="json")
-        found: dict[str, str | None] = {
-            "full_name": content.full_name,
-            "headline": content.headline,
-            "phone": content.phone,
-            "location": content.location,
-            "summary": content.summary,
-        }
-        for url in content.links:
-            if "linkedin.com/" in url:
-                found["linkedin_url"] = url
-            elif "github.com/" in url:
-                found["github_url"] = url
-            else:
-                found.setdefault("portfolio_url", url)
-        personal.update({k: v for k, v in found.items() if v})
-        changes["personal"] = personal
-    if "skills" in sections and content.skills:
-        # Resumes rarely separate the two kinds; keep the person's own functional list.
-        functional = {s.casefold() for s in current.skills.functional}
-        changes["skills"] = {
-            "technical": [s for s in content.skills if s.casefold() not in functional],
-            "functional": current.skills.functional,
-        }
-    dumped = content.model_dump(mode="json")
-    for key in ("experience", "education", "projects", "certifications", "achievements"):
-        if key in sections and dumped[key]:
-            changes[key] = dumped[key]
-    return _save(db, user_id, base_version, changes, None)
+
+def _resume_document(content: ResumeContent) -> Document:
+    """The resume in the shape of the profile."""
+    document = document_of(content)
+    links = document["personal"].pop("links")
+    for url in links:
+        kind = next((k for k in ("linkedin", "github") if f"{k}.com/" in url), "portfolio")
+        document["personal"].setdefault(f"{kind}_url", url)
+    return document
+
+
+def _differences(
+    db: Session, user_id: uuid.UUID, document: ProfileDocument, content: ResumeContent
+) -> list[Difference]:
+    stored = db.scalars(
+        select(ResumeVersion.content)
+        .join(Resume)
+        .where(
+            Resume.user_id == user_id,
+            ResumeVersion.source == "upload",
+            ResumeVersion.parse_status == "done",
+        )
+    )
+    readings = [_resume_document(ResumeContent.model_validate(c)) for c in stored if c]
+    new = _resume_document(content)
+    # Resumes rarely separate the two kinds of skills; keep the person's own functional list.
+    functional = {s.casefold() for s in document.skills.functional}
+    new["skills"] = [s for s in new["skills"] if s.casefold() not in functional]
+    return compare(_comparable(document), new, readings)
+
+
+def compare_with_resume(
+    db: Session, user_id: uuid.UUID, content: ResumeContent
+) -> ProfileComparison:
+    profile, _ = _load(db, user_id)
+    found = _differences(db, user_id, ProfileDocument.model_validate(profile.document), content)
+    return ProfileComparison(
+        profile_version=profile.version_no,
+        changes=[ProfileChange.model_validate(d, from_attributes=True) for d in found],
+    )
+
+
+def apply_resume(
+    db: Session, user_id: uuid.UUID, content: ResumeContent, base_version: int, ids: list[str]
+) -> ProfileOut:
+    """Copy the chosen differences into the profile."""
+    profile, _ = _load(db, user_id)
+    current = ProfileDocument.model_validate(profile.document)
+    wanted = set(ids)
+    chosen = [d for d in _differences(db, user_id, current, content) if d.id in wanted]
+    after = take_over(_comparable(current), chosen)
+    after["skills"] = {"technical": after["skills"], "functional": current.skills.functional}
+    return _save(db, user_id, base_version, after, None)

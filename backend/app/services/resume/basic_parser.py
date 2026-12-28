@@ -7,23 +7,9 @@ unusual layouts, and the result is labelled as such for the person to review.
 import re
 from typing import Any
 
-from app.services.resume.pdf_text import BULLETS
+from app.services.resume.pdf_text import Line
+from app.services.resume.sections import BULLET, LABEL, divide
 
-SECTIONS = {
-    "summary": r"(professional |career |executive )?(summary|profile|objective)|about( me)?",
-    "experience": r"(professional |work |relevant |employment )?(experience|history)|employment",
-    "education": r"education( and training)?|academic (background|qualifications)|qualifications",
-    "skills": r"((technical|core|key|professional) )?(skills|competencies|expertise)"
-    r"( (and|&) (tools|technologies|competencies))?|technologies",
-    "projects": r"((personal|academic|key|selected|relevant) )?projects",
-    "certifications": r"(licen[sc]es (and|&) )?certifications?|certificates"
-    r"|courses (and|&) certifications",
-    "achievements": r"(key )?(achievements|accomplishments)"
-    r"|awards( (and|&) (honou?rs|achievements))?|honou?rs( (and|&) awards)?|publications",
-    "languages": r"languages",
-    "other": r"references|interests|hobbies|volunteer(ing)?( experience)?|extracurricular.*",
-}
-_HEADINGS = {name: re.compile(rf"^({pattern})$", re.I) for name, pattern in SECTIONS.items()}
 _MONTH = (
     r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
     r"sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?,?"
@@ -35,8 +21,6 @@ _RANGE = re.compile(
     re.I,
 )
 _SINGLE = re.compile(rf"\(?(?P<end>{_POINT})\)?", re.I)
-_BULLET = re.compile(rf"^\s*(?:[{re.escape(BULLETS)}\uf0b7]|o(?=\s+[A-Z]))\s+")
-_LABEL = re.compile(r"^[A-Z][^:,;|]{1,58}:(?:\s+|$)")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _PHONE = re.compile(r"\+?\(?\d[\d\s().-]{7,17}\d")
 _URL = re.compile(
@@ -59,38 +43,25 @@ _DEGREE = re.compile(
 _SCHOOL = re.compile(
     r"\b(university|college|institute|school|academy|universit\w+|polytechnic|iit|nit)\b", re.I
 )
+_PLACE = re.compile(r"[^\W\d_][\w .'’-]{1,40}(?:,\s*[^\W\d_][\w .'’()-]{1,40}){1,2}")
+_GRADE = re.compile(
+    r"\b(?:c?gpa|grade|percentage|marks|score)\b\s*[:\-–]?\s*"
+    r"\d[\d.]*(?:\s*/\s*\d+(?:\.\d+)?|\s*%)?"
+    r"|\b\d{1,2}(?:\.\d+)?\s*(?:%|/\s*(?:10|4)(?:\.0+)?\b)(?:\s*c?gpa)?"
+    r"|\b(?:first|second|upper second) class(?: hono?u?rs)?|\bcum laude\b",
+    re.I,
+)
+_STRONG = re.compile(r"\s*(?:\||•|·|\t|\s{3,}|\s[–—-]\s)\s*")
 _SPLIT = re.compile(r"\s*(?:\||•|·|–|—|\t|\s-\s|,|\s{3,}|\sat\s)\s*")
 
 
-def _heading(line: str) -> str | None:
-    text = re.sub(r"[^A-Za-z&\s]", "", line).strip()
-    if not text or len(text) > 45 or _BULLET.match(line):
-        return None
-    for name, pattern in _HEADINGS.items():
-        if pattern.match(text):
-            return name
-    return None
-
-
-def _sections(lines: list[str]) -> dict[str, list[str]]:
-    out: dict[str, list[str]] = {"top": []}
-    current = "top"
-    for line in lines:
-        if name := _heading(line):
-            current = name
-            out.setdefault(current, [])
-        else:
-            out[current].append(line)
-    return out
-
-
-def _items(lines: list[str]) -> list[str]:
+def items_of(lines: list[str]) -> list[str]:
     """Join wrapped lines back onto the bullet they belong to."""
     items: list[str] = []
-    has_bullets = any(_BULLET.match(line) for line in lines)
+    has_bullets = any(BULLET.match(line) for line in lines)
     for line in lines:
-        if _BULLET.match(line):
-            items.append(_BULLET.sub("", line).strip())
+        if BULLET.match(line):
+            items.append(BULLET.sub("", line).strip())
         elif has_bullets and items:
             items[-1] += f" {line.strip()}"
         else:
@@ -128,7 +99,7 @@ def _trim(text: str) -> str:
 
 def _entries(lines: list[str], date: re.Pattern[str]) -> list[dict[str, Any]]:
     """Split a section into dated entries: header lines around the date, then the body."""
-    dated = [i for i, line in enumerate(lines) if not _BULLET.match(line) and date.search(line)]
+    dated = [i for i, line in enumerate(lines) if not BULLET.match(line) and date.search(line)]
     starts: list[int] = []
     for i in dated:
         previous = lines[i - 1] if i else ""
@@ -137,7 +108,7 @@ def _entries(lines: list[str], date: re.Pattern[str]) -> list[dict[str, Any]]:
         above = (
             i - 1 > floor
             and i - 1 not in dated
-            and not _BULLET.match(previous)
+            and not BULLET.match(previous)
             and not previous[:1].islower()  # the end of a wrapped bullet point
             and len(previous) < 90
             and not previous.rstrip().endswith((".", ";"))
@@ -152,14 +123,18 @@ def _entries(lines: list[str], date: re.Pattern[str]) -> list[dict[str, Any]]:
         rest = f"{lines[i][: match.start()]} | {lines[i][match.end() :]}"
         header.append(rest)
         body = lines[i + 1 : stop]
-        if start == i and body and not _BULLET.match(body[0]) and len(body[0]) < 90:
+        below = None
+        if start == i and body and not BULLET.match(body[0]) and len(body[0]) < 90:
             # Bullets may be drawn as shapes, which leaves only the job title to go by.
             is_title = _TITLE_WORDS.search(body[0]) and not body[0].endswith(".")
-            has_bullets = any(_BULLET.match(line) for line in body)
+            has_bullets = any(BULLET.match(line) for line in body)
             if len(_parts(rest)) < 2 and (is_title or has_bullets):
                 header.append(body[0])
                 body = body[1:]
-        entries.append({"parts": [_parts(h) for h in header], "match": match, "body": body})
+            elif has_bullets and len(_parts(rest)) >= 2 and not body[0].endswith("."):
+                below, body = body[0].strip(), body[1:]
+        entry = {"parts": [_parts(h) for h in header], "match": match, "body": body}
+        entries.append({**entry, "below": below, "line": rest})
     return entries
 
 
@@ -170,18 +145,38 @@ def _experience(lines: list[str]) -> list[dict[str, Any]]:
         title = next((p for p in parts if _TITLE_WORDS.search(p)), None)
         others = [p for p in parts if p != title]
         end = entry["match"]["end"]
+        below = entry["below"]
+        place = below if below and _PLACE.fullmatch(below) else None
         out.append(
             {
                 "title": title,
                 "company": others[0] if others else None,
-                "location": ", ".join(others[1:3]) or None,
+                "team": None if place else below,
+                "location": ", ".join(others[1:3]) or place,
                 "start_date": entry["match"]["start"],
                 "end_date": end,
                 "is_current": not any(c.isdigit() for c in end),
-                "highlights": _items(entry["body"]),
+                "highlights": items_of(entry["body"]),
             }
         )
     return out
+
+
+def _field_and_school(texts: list[str], degree: str | None, school: str | None) -> tuple:
+    """The field of study after the degree, and the school with its city, as written."""
+    field = None
+    full = school
+    for text in texts:
+        parts = _parts(text)
+        if school in parts and parts[-1] != school:
+            place = f"{school}, {parts[parts.index(school) + 1]}"
+            if place in text and _PLACE.fullmatch(place) and not place.endswith(f", {degree}"):
+                full = place
+        if degree in parts and parts[-1] != degree:
+            after = parts[parts.index(degree) + 1]
+            if not _SCHOOL.search(after) and f"{degree}, {after}" in text:
+                field = after
+    return field, full
 
 
 def _education(lines: list[str]) -> list[dict[str, Any]]:
@@ -189,9 +184,15 @@ def _education(lines: list[str]) -> list[dict[str, Any]]:
     pattern = _RANGE if any(_RANGE.search(line) for line in lines) else _SINGLE
     entries = _entries(lines, pattern)
     if not entries and lines:
-        entries = [{"parts": [_parts(line) for line in lines[:3]], "match": None, "body": []}]
+        parts = [_parts(line) for line in lines[:3]]
+        entries = [{"parts": parts, "match": None, "body": [], "below": None, "line": lines[0]}]
     for entry in entries:
-        extra = [line for line in entry["body"] if not _BULLET.match(line) and len(line) < 90]
+        body = [entry["below"], *entry["body"]] if entry["below"] else entry["body"]
+        found = next((m for t in [entry["line"], *body] if (m := _GRADE.search(t))), None)
+        grade = found.group().strip() if found else None
+        if grade:
+            body = [t for line in body if (t := line.replace(grade, "").strip(" ,;|()"))]
+        extra = [line for line in body if not BULLET.match(line) and len(line) < 90]
         candidates = [p for group in entry["parts"] for p in group]
         candidates += [p for line in extra[:1] for p in _parts(line)]
         degree = next((p for p in candidates if _DEGREE.search(p)), None)
@@ -200,13 +201,18 @@ def _education(lines: list[str]) -> list[dict[str, Any]]:
             continue
         match = entry["match"]
         groups = match.groupdict() if match else {}
+        texts = [t for line in [entry["line"], *extra[:1]] for t in _STRONG.split(line)]
+        field, full_school = _field_and_school(texts, degree, school)
+        used = (degree, school, full_school)
         out.append(
             {
                 "degree": degree,
-                "institution": school,
+                "specialization": field,
+                "institution": full_school,
+                "grade": grade,
                 "start_date": groups.get("start"),
                 "end_date": groups.get("end"),
-                "achievements": [i for i in _items(entry["body"]) if i not in (degree, school)],
+                "achievements": [i for i in items_of(body) if i not in used],
             }
         )
     return out
@@ -215,36 +221,38 @@ def _education(lines: list[str]) -> list[dict[str, Any]]:
 _SKILL_SPLIT = re.compile(r"[,;|•·]|\s{3,}")
 
 
-def _skills(lines: list[str]) -> list[str]:
+def _skills(lines: list[str]) -> list[dict[str, Any]]:
+    """Skills by the label in front of them, such as "Cloud: AWS, Docker"."""
     # A line that ends in the middle of a list goes on in the next one.
     joined: list[str] = []
     for line in lines:
         text = line.strip()
         goes_on = joined and (joined[-1].endswith((",", "&", "/")) or text[:1].islower())
-        if goes_on and not _BULLET.match(line) and not _LABEL.match(text):
+        if goes_on and not BULLET.match(line) and not LABEL.match(text):
             joined[-1] += f" {text}"
         else:
             joined.append(text)
-    out: list[str] = []
+    groups: list[dict[str, Any]] = []
     for line in joined:
-        text = _LABEL.sub("", _BULLET.sub("", line)).strip()
-        for item in _split(_SKILL_SPLIT, text):
-            group = re.fullmatch(r"([^()]+)\(([^()]+)\)", item.strip())
-            if group and len(item) > 60:  # a long list in brackets: each of them is a skill
-                out += [group.group(1), *_SKILL_SPLIT.split(group.group(2))]
-            else:
-                out.append(item)
-    skills = (_trim(s).strip(" .") for s in out)
-    return [s for s in dict.fromkeys(skills) if 0 < len(s) <= 100]
+        text = BULLET.sub("", line).strip()
+        label = LABEL.match(text)
+        name = label.group().strip(" :") if label else None
+        items = _split(_SKILL_SPLIT, text[label.end() :] if label else text)
+        skills = [s for i in items if 0 < len(s := _trim(i).strip(" .")) <= 200]
+        if not name and groups and (not groups[-1]["skills"] or not groups[-1]["name"]):
+            groups[-1]["skills"] += skills  # the label had a line of its own, or there is none
+        else:
+            groups.append({"name": name, "skills": skills})
+    return [{**g, "skills": list(dict.fromkeys(g["skills"]))} for g in groups if g["skills"]]
 
 
 def _projects(lines: list[str]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
-    has_bullets = any(_BULLET.match(line) for line in lines)
+    has_bullets = any(BULLET.match(line) for line in lines)
     after_bullet = False
     for line in lines:
-        text = _BULLET.sub("", line).strip()
-        if _BULLET.match(line):
+        text = BULLET.sub("", line).strip()
+        if BULLET.match(line):
             starts_new, after_bullet = False, True
         elif has_bullets:
             starts_new = not (after_bullet and text[:1].islower())
@@ -259,10 +267,27 @@ def _projects(lines: list[str]) -> list[dict[str, Any]]:
     return out
 
 
-def parse(text: str, links: list[str]) -> dict[str, Any]:
-    lines = [line.rstrip() for line in text.splitlines() if line.strip()]
-    sections = _sections(lines)
-    top = sections["top"]
+def _place(top: list[str], name: str | None, headline: str | None) -> str | None:
+    """ "City, Country" among the contact details."""
+    for line in top[:8]:
+        if line.strip() in (name, headline):
+            continue
+        for part in _STRONG.split(line):
+            text = part.strip(" ,")
+            if _PLACE.fullmatch(text) and not _TITLE_WORDS.search(text):
+                return text
+    return None
+
+
+def parse(text: str, links: list[str], lines: list[Line] | None = None) -> dict[str, Any]:
+    if lines is None:
+        lines = [Line(line.rstrip()) for line in text.splitlines() if line.strip()]
+    above, divided = divide(lines)
+    top = [line.text for line in above]
+    sections: dict[str, list[str]] = {}
+    for section in divided:
+        if section.key != "extra":
+            sections.setdefault(section.key, []).extend(line.text for line in section.lines)
     head = "\n".join(top[:12])
     email = _EMAIL.search(text)
     phone = _PHONE.search(_URL.sub(" ", head))
@@ -287,19 +312,23 @@ def parse(text: str, links: list[str]) -> dict[str, Any]:
         ),
         None,
     )
+    skills = _skills(sections.get("skills", []))
+    languages = _skills(sections.get("languages", []))
     no_email = _EMAIL.sub(" ", text)
     return {
         "full_name": name,
         "headline": headline,
         "email": email.group() if email else None,
         "phone": phone.group().strip() if phone else None,
+        "location": _place(top, name, headline),
         "links": [u.rstrip(".);") for u in _URL.findall(no_email)] + links,
         "summary": " ".join(line.strip() for line in sections.get("summary", [])) or None,
         "experience": _experience(sections.get("experience", [])),
         "education": _education(sections.get("education", [])),
-        "skills": _skills(sections.get("skills", [])),
+        "skills": [s for g in skills for s in g["skills"]],
+        "skill_groups": skills if any(g["name"] for g in skills) else [],
         "projects": _projects(sections.get("projects", [])),
-        "certifications": [{"name": i} for i in _items(sections.get("certifications", []))],
-        "achievements": _items(sections.get("achievements", [])),
-        "languages": _skills(sections.get("languages", [])),
+        "certifications": [{"name": i} for i in items_of(sections.get("certifications", []))],
+        "achievements": items_of(sections.get("achievements", [])),
+        "languages": [s for g in languages for s in g["skills"]],
     }

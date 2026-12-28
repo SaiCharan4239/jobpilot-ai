@@ -1194,6 +1194,66 @@
         }
       }
     },
+    "/api/resumes/{resume_id}/read-again": {
+      "post": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Read Again",
+        "description": "Read the stored file once more as a new version, and keep the edits made here.",
+        "operationId": "read_again_api_resumes__resume_id__read_again_post",
+        "parameters": [
+          {
+            "name": "resume_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Resume Id"
+            }
+          },
+          {
+            "name": "jobpilot_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jobpilot Session"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/resumes/{resume_id}/content": {
       "put": {
         "tags": [
@@ -1384,6 +1444,75 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ResumeVersionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/resumes/{resume_id}/versions/{version_no}/profile-changes": {
+      "get": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Compare Profile",
+        "description": "What copying this version to the profile would change.",
+        "operationId": "compare_profile_api_resumes__resume_id__versions__version_no__profile_changes_get",
+        "parameters": [
+          {
+            "name": "resume_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Resume Id"
+            }
+          },
+          {
+            "name": "version_no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version No"
+            }
+          },
+          {
+            "name": "jobpilot_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jobpilot Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileComparison"
                 }
               }
             }
@@ -3309,28 +3438,26 @@
     "schemas": {
       "ApplyToProfile": {
         "properties": {
-          "sections": {
+          "profile_version": {
+            "type": "integer",
+            "title": "Profile Version"
+          },
+          "changes": {
             "items": {
-              "type": "string",
-              "enum": [
-                "personal",
-                "experience",
-                "education",
-                "skills",
-                "projects",
-                "certifications",
-                "achievements"
-              ]
+              "type": "string"
             },
             "type": "array",
+            "maxItems": 500,
             "minItems": 1,
-            "title": "Sections"
+            "title": "Changes",
+            "description": "Ids to take over"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "sections"
+          "profile_version",
+          "changes"
         ],
         "title": "ApplyToProfile"
       },
@@ -3616,6 +3743,20 @@
               }
             ],
             "title": "Order"
+          },
+          "groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SkillGroup"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Groups"
           },
           "reason": {
             "type": "string",
@@ -4364,6 +4505,18 @@
             ],
             "title": "Title"
           },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
           "location": {
             "anyOf": [
               {
@@ -4418,6 +4571,32 @@
         "additionalProperties": false,
         "type": "object",
         "title": "Experience"
+      },
+      "ExtraSection": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "items": {
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "ExtraSection",
+        "description": "A section without fields of its own, such as volunteering or interests."
       },
       "FormatNote": {
         "properties": {
@@ -6137,6 +6316,89 @@
         "type": "object",
         "title": "Preferences"
       },
+      "ProfileChange": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "section": {
+            "type": "string",
+            "title": "Section"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "before": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Before"
+          },
+          "after": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "After"
+          },
+          "yours": {
+            "type": "boolean",
+            "title": "Yours",
+            "description": "The present value was typed in, not read from a file"
+          },
+          "suggested": {
+            "type": "boolean",
+            "title": "Suggested"
+          },
+          "kept": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Kept",
+            "description": "Items of the present list that stay"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "section",
+          "label",
+          "before",
+          "after",
+          "yours",
+          "suggested",
+          "kept"
+        ],
+        "title": "ProfileChange",
+        "description": "One difference between a resume and the profile."
+      },
+      "ProfileComparison": {
+        "properties": {
+          "profile_version": {
+            "type": "integer",
+            "title": "Profile Version"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile_version",
+          "changes"
+        ],
+        "title": "ProfileComparison"
+      },
       "ProfileDocument": {
         "properties": {
           "personal": {
@@ -6740,6 +7002,15 @@
             "maxItems": 200,
             "title": "Skills"
           },
+          "skill_groups": {
+            "items": {
+              "$ref": "#/components/schemas/SkillGroup"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Skill Groups",
+            "description": "If present, `skills` lists all of them"
+          },
           "projects": {
             "items": {
               "$ref": "#/components/schemas/Project"
@@ -6773,6 +7044,24 @@
             "type": "array",
             "maxItems": 30,
             "title": "Languages"
+          },
+          "extra_sections": {
+            "items": {
+              "$ref": "#/components/schemas/ExtraSection"
+            },
+            "type": "array",
+            "maxItems": 15,
+            "title": "Extra Sections"
+          },
+          "style": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResumeStyle"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -6859,6 +7148,11 @@
               }
             ],
             "description": "Source of the latest tailored version"
+          },
+          "outdated": {
+            "type": "boolean",
+            "title": "Outdated",
+            "description": "The file was read by an earlier, less exact version"
           }
         },
         "additionalProperties": false,
@@ -6873,7 +7167,8 @@
           "updated_at",
           "latest",
           "versions",
-          "based_on"
+          "based_on",
+          "outdated"
         ],
         "title": "ResumeDetail"
       },
@@ -6966,6 +7261,139 @@
           "tailored"
         ],
         "title": "ResumeRef"
+      },
+      "ResumeStyle": {
+        "properties": {
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SectionStyle"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Sections"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 50.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "paper": {
+            "type": "string",
+            "enum": [
+              "a4",
+              "letter"
+            ],
+            "title": "Paper",
+            "default": "a4"
+          },
+          "font": {
+            "type": "string",
+            "enum": [
+              "sans",
+              "serif"
+            ],
+            "title": "Font",
+            "default": "sans"
+          },
+          "font_size": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 16.0,
+                "minimum": 6.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Font Size"
+          },
+          "margin": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 108.0,
+                "minimum": 18.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin"
+          },
+          "accent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accent"
+          },
+          "centered": {
+            "type": "boolean",
+            "title": "Centered",
+            "default": false
+          },
+          "rules": {
+            "type": "boolean",
+            "title": "Rules",
+            "default": false
+          },
+          "company_first": {
+            "type": "boolean",
+            "title": "Company First",
+            "default": false
+          },
+          "one_line": {
+            "type": "boolean",
+            "title": "One Line",
+            "default": false
+          },
+          "dates_right": {
+            "type": "boolean",
+            "title": "Dates Right",
+            "default": false
+          },
+          "bold_labels": {
+            "type": "boolean",
+            "title": "Bold Labels",
+            "default": false
+          },
+          "bold_summary": {
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "type": "array",
+            "maxItems": 60,
+            "title": "Bold Summary"
+          },
+          "bold_points": {
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Bold Points"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ResumeStyle",
+        "description": "How the uploaded file looks, so that documents made from it look alike."
       },
       "ResumeUpdate": {
         "properties": {
@@ -7378,6 +7806,43 @@
         ],
         "title": "RunOut"
       },
+      "SectionStyle": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "experience",
+              "education",
+              "skills",
+              "projects",
+              "certifications",
+              "achievements",
+              "languages",
+              "extra"
+            ],
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "bullets": {
+            "type": "boolean",
+            "title": "Bullets",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "title"
+        ],
+        "title": "SectionStyle"
+      },
       "SessionOut": {
         "properties": {
           "id": {
@@ -7510,6 +7975,34 @@
           "updated_at"
         ],
         "title": "ShortlistOut"
+      },
+      "SkillGroup": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "skills": {
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Skills"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SkillGroup"
       },
       "Skills": {
         "properties": {

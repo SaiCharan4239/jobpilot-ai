@@ -85,6 +85,13 @@ def ground(raw: dict[str, Any], text: str, links: list[str]) -> tuple[ResumeCont
     out["summary"] = g.scalar("summary", raw.get("summary"), 5000, sentence=True)
     out["links"] = list(dict.fromkeys(u for u in map(g.url, raw.get("links") or []) if u))[:15]
     out["skills"] = g.many("skill", raw.get("skills"), 200)
+    out["skill_groups"] = [
+        {
+            "name": g.scalar("skill group", group.get("name")),
+            "skills": g.many("skill", group.get("skills"), 200),
+        }
+        for group in (raw.get("skill_groups") or [])[:30]
+    ]
     out["languages"] = g.many("language", raw.get("languages"), 30)
     out["achievements"] = g.many("achievement", raw.get("achievements"), 40, 1000, True)
 
@@ -92,7 +99,7 @@ def ground(raw: dict[str, Any], text: str, links: list[str]) -> tuple[ResumeCont
     for item in (raw.get("experience") or [])[:40]:
         entry = {
             key: g.scalar(f"job {key.replace('_', ' ')}", item.get(key))
-            for key in ("company", "title", "location", "start_date", "end_date")
+            for key in ("company", "title", "team", "location", "start_date", "end_date")
         }
         entry["is_current"] = bool(item.get("is_current"))
         entry["highlights"] = g.many("job detail", item.get("highlights"), 40, 1000, True)

@@ -45,7 +45,12 @@ def test_users_are_isolated(new_user):
         ben.post(f"{base}/versions/1/parse"),
         ben.get(f"{base}/versions/1/download"),
         ben.get(f"{base}/versions/1/download", params={"format": "pdf"}),
-        ben.post(f"{base}/versions/1/apply-to-profile", json={"sections": ["personal"]}),
+        ben.get(f"{base}/versions/1/profile-changes"),
+        ben.post(
+            f"{base}/versions/1/apply-to-profile",
+            json={"profile_version": 1, "changes": ["skills"]},
+        ),
+        ben.post(f"{base}/read-again"),
         ben.delete(f"/api/auth/sessions/{session}"),
     ]
     assert [r.status_code for r in attempts] == [404] * len(attempts)
