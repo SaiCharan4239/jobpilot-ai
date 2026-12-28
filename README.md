@@ -3,8 +3,9 @@
 A multi-user assistant for job applications. The plan covers profile and resumes, job discovery,
 matching, visa research, tailored resumes, form filling with your approval, and tracking.
 
-**Status: Phase 1 of 9 is built.** You can create an account, upload resumes, review what was read
-from them, and maintain a versioned profile and job preferences. Nothing searches for or applies to
+**Status: Phases 1 and 2 of 9 are built.** You can create an account, upload resumes, maintain a
+versioned profile and job preferences, follow companies, and search their open jobs. Job boards on
+Greenhouse, Lever, Ashby and SmartRecruiters are read when you ask for it. Nothing scores or applies to
 jobs yet. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for what is done and what comes next, and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how it works.
 
@@ -53,7 +54,7 @@ cd frontend && npm run typecheck && npm run lint && npm run test:e2e
 
 Backend tests create and drop the database `jobpilot_test`; browser tests use `jobpilot_e2e`. The
 database user needs `CREATEDB`. Browser tests need Chromium (`npx playwright install chromium`).
-Tests use a fictional resume, and never call the Claude API.
+Tests use a fictional resume and invented jobs, and never call the Claude API or a real job platform.
 
 ## API
 

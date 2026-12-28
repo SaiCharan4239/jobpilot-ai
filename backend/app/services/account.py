@@ -8,7 +8,7 @@ import zipfile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import AuditLog, User
+from app.models import AuditLog, User, UserCompany
 from app.services import audit
 from app.services.profile import get_profile, list_versions
 from app.services.resume.service import list_resumes
@@ -55,6 +55,17 @@ def export(db: Session, user: User) -> bytes:
                 for v in list_versions(db, user.id, 10_000)
             ],
             "resumes": resumes,
+            "companies": [
+                {
+                    "name": c.name,
+                    "careers_url": c.careers_url,
+                    "category": c.category,
+                    "industry": c.industry,
+                    "country": c.country,
+                    "monitoring": c.monitoring,
+                }
+                for c in db.scalars(select(UserCompany).where(UserCompany.user_id == user.id))
+            ],
             "activity": [
                 {"at": row.created_at, "action": row.action, "details": row.details}
                 for row in db.scalars(

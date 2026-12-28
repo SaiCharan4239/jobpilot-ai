@@ -24,6 +24,7 @@ export default defineConfig({
     { name: "phone", use: { ...devices["Pixel 7"] } },
   ],
   webServer: [
+    { command: "node e2e/fake-ats.mjs", url: "http://localhost:8200/health" },
     {
       // A database of its own, recreated on every run.
       command: "uv run python -m scripts.reset_e2e_db && uv run uvicorn app.main:app --port 8100 --no-proxy-headers",
@@ -41,6 +42,12 @@ export default defineConfig({
         EMAIL_PROVIDER: "file",
         EMAIL_OUTBOX_PATH: join(dir, "outbox"),
         ANTHROPIC_API_KEY: "",
+        ATS_API_OVERRIDES: JSON.stringify(
+          Object.fromEntries(
+            ["ashby", "greenhouse", "lever", "lever_eu", "smartrecruiters"].map((id) => [id, "http://localhost:8200"]),
+          ),
+        ),
+        DISCOVERY_MIN_INTERVAL_MINUTES: "0",
       },
     },
     {

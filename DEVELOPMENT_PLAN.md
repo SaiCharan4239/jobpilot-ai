@@ -27,16 +27,35 @@ Known limitations:
 - Expired sessions and email tokens are refused, but are only cleaned up when the user logs in or asks
   for a new one. A cleanup job comes with Phase 5.
 
-## Phase 2: Job discovery (next)
+## Phase 2: Job discovery (done, with the platforms below)
 
-- [ ] Companies: add, remove, import a list, follow, enable or disable monitoring
-- [ ] Find official career pages and detect the ATS
-- [ ] Connector interface, then Greenhouse, Lever, Ashby and SmartRecruiters
-- [ ] Workday, iCIMS, Oracle Recruiting, SAP SuccessFactors, where public access is permitted
-- [ ] Job extraction, normalization, duplicate detection, expiry checks
-- [ ] Manual search run, job list with filters
+- [x] Companies: add, remove, import a list or CSV, own category, industry and country, include in searches or not
+- [x] Find the job board from a careers page, a website or a company name; the user confirms when it is not certain
+- [x] Connector interface, with Greenhouse, Lever (also EU), Ashby and SmartRecruiters
+- [x] Job extraction, normalization, duplicate detection, closing and reopening, change history
+- [x] Search run on request, job list with filters, comparison with job preferences, job details
+- [ ] Workday, iCIMS, Oracle Recruiting, SAP SuccessFactors, where public access is permitted.
+      They are recognised, and the user is told that they are not supported yet.
 
-## Phase 3: AI intelligence
+Checked against real boards on 2026-12-28: Ashby, Greenhouse and Lever (through the whole app), and
+SmartRecruiters (connector only). Lever EU was only checked for an unknown board.
+
+Known limitations:
+
+- Jobs come only from followed companies. Companies with their own job site are not covered.
+- Searches start when the user asks. Automatic ones come with Phase 5. Searches and lookups run inside
+  the API process, so a restart interrupts them; they can be started again after 15 to 30 minutes.
+- "Fits my preferences" compares stated facts and the words of the job title. "Product Manager" also
+  finds "Product Marketing Manager". Scoring comes in Phase 3. Target cities and industries are not used yet.
+- Requirements, years and education are read by rules, mostly for English postings, and can be missing.
+- Greenhouse salaries and employment types are not in its job list, so they are not shown.
+- SmartRecruiters needs one request per description. A run reads up to 200 new ones, and later runs the rest.
+  A description that was read once is not read again when it changes.
+- Location names are matched to countries by rules. Unclear ones stay "not clear" and are not filtered out.
+- Company descriptions and sponsorship evidence are not collected yet (Phase 3).
+- Reading careers pages is tested with stand-ins, not yet with real sites.
+
+## Phase 3: AI intelligence (next)
 
 - [ ] Job description analysis, embeddings with pgvector
 - [ ] Weighted match score with configurable weights, eligibility kept separate from suitability
@@ -76,6 +95,7 @@ Known limitations:
 | # | Scenario | State |
 |---|---|---|
 | 1 | New user | Everything except configuring an automatic search (Phase 5) |
-| 10 | Multi-user isolation | Profiles, preferences, resumes and sessions; extended in each phase |
+| 10 | Multi-user isolation | Profiles, preferences, resumes, sessions, followed companies and jobs; extended in each phase |
 | 11 | Profile modification | Versioning works; its effect on searches and applications comes in Phases 3 and 6 |
-| 2 to 9 | Discovery to daily email | Not started |
+| 2 | Five companies, three roles | Done, in backend and browser tests |
+| 3 to 9 | Matching to daily email | Not started |

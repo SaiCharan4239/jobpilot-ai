@@ -6,7 +6,7 @@ import useSWR from "swr";
 import { RouteLine, type Stop } from "@/components/route-line";
 import { Button } from "@/components/ui/button";
 import { LoadError, Loading, PageHeader } from "@/components/ui/page";
-import { errorMessage, fetcher, type Resume } from "@/lib/api";
+import { errorMessage, fetcher, type JobSummary, type Resume } from "@/lib/api";
 import { countryName } from "@/lib/reference";
 import { useProfile } from "@/lib/use-profile";
 import { formatDate } from "@/lib/utils";
@@ -16,7 +16,8 @@ const PAGES = { profile: "/profile", preferences: "/preferences", resumes: "/res
 export default function DashboardPage() {
   const profile = useProfile();
   const resumes = useSWR<Resume[]>("/resumes", fetcher);
-  const error = profile.error ?? resumes.error;
+  const jobs = useSWR<JobSummary>("/jobs/summary", fetcher);
+  const error = profile.error ?? resumes.error ?? jobs.error;
   if (error) {
     return (
       <LoadError
@@ -24,11 +25,12 @@ export default function DashboardPage() {
         retry={() => {
           void profile.mutate();
           void resumes.mutate();
+          void jobs.mutate();
         }}
       />
     );
   }
-  if (!profile.data || !resumes.data) return <Loading />;
+  if (!profile.data || !resumes.data || !jobs.data) return <Loading />;
 
   const { profile: doc, preferences: prefs, completeness, version_no, updated_at } = profile.data;
   const open = (page: string) => completeness.missing.filter((m) => m.page === page).length;
@@ -58,10 +60,16 @@ export default function DashboardPage() {
             : "Keep it up to date. Each change is saved as a new version."
         }
       >
-        {first && (
+        {first ? (
           <Button asChild>
             <Link href={PAGES[first.page]}>
               {first.label} <ArrowRight />
+            </Link>
+          </Button>
+        ) : (
+          <Button asChild>
+            <Link href={jobs.data.open_jobs ? "/jobs?preferred=true" : "/companies"}>
+              {jobs.data.open_jobs ? "See matching jobs" : "Choose companies to follow"} <ArrowRight />
             </Link>
           </Button>
         )}
@@ -92,6 +100,23 @@ export default function DashboardPage() {
         <section>
           <h2 className="text-lg font-bold">At a glance</h2>
           <dl className="mt-2 divide-y border-y [&>div]:flex [&>div]:min-h-11 [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2.5 [&_dd]:min-w-0 [&_dd]:text-right [&_dt]:text-muted-foreground">
+            <div>
+              <dt>Open jobs at companies you follow</dt>
+              <dd className="font-semibold tabular-nums">
+                <Link href="/jobs" className="underline underline-offset-4 hover:text-primary">
+                  {jobs.data.open_jobs.toLocaleString()}
+                </Link>
+              </dd>
+            </div>
+            <div>
+              <dt>Jobs that fit your preferences</dt>
+              <dd className="font-semibold tabular-nums">
+                <Link href="/jobs?preferred=true" className="underline underline-offset-4 hover:text-primary">
+                  {jobs.data.matching.toLocaleString()}
+                </Link>
+                {jobs.data.matching_this_week > 0 && `, ${jobs.data.matching_this_week.toLocaleString()} from this week`}
+              </dd>
+            </div>
             <div>
               <dt>Resumes</dt>
               <dd className="font-semibold tabular-nums">{resumes.data.length}</dd>

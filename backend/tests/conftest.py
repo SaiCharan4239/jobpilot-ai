@@ -38,6 +38,7 @@ from sqlalchemy import text  # noqa: E402
 from app.core.db import SessionLocal, engine  # noqa: E402
 from app.core.ratelimit import get_redis  # noqa: E402
 from app.main import app  # noqa: E402
+from tests.ats import FakeAts  # noqa: E402
 
 PASSWORD = "correct horse battery"
 
@@ -56,7 +57,7 @@ def _database():
 def _clean():
     yield
     with SessionLocal() as db:
-        db.execute(text("TRUNCATE users, audit_logs CASCADE"))
+        db.execute(text("TRUNCATE users, audit_logs, companies CASCADE"))
         db.commit()
     get_redis().flushdb()
     shutil.rmtree(f"{_tmp}/storage", ignore_errors=True)
@@ -99,3 +100,18 @@ def new_user(outbox):
 @pytest.fixture
 def client(new_user):
     return new_user("ana@example.com")
+
+
+@pytest.fixture
+def ats(monkeypatch):
+    fake = FakeAts()
+    monkeypatch.setattr("app.connectors.platforms.get_json", fake)
+    return fake
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch):
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("Tests must not use the network")
+
+    monkeypatch.setattr("httpx.stream", refuse)

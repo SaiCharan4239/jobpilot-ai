@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     anthropic_model: str = "claude-opus-5-6"
 
+    # Test only: replace a job platform's API address, as JSON: {"ashby": "http://localhost:9"}
+    ats_api_overrides: dict[str, str] = {}
+    # A job board checked more recently than this is not requested again.
+    discovery_min_interval_minutes: int = 30
+
     resume_max_bytes: int = 5 * 1024 * 1024
     resume_max_pages: int = 20
     resumes_per_user: int = 25
@@ -79,6 +84,8 @@ class Settings(BaseSettings):
             raise ValueError("SMTP_HOST is required when EMAIL_PROVIDER=smtp")
         if self.email_provider == "resend" and not self.resend_api_key:
             raise ValueError("RESEND_API_KEY is required when EMAIL_PROVIDER=resend")
+        if self.ats_api_overrides and self.environment != "test":
+            raise ValueError("ATS_API_OVERRIDES is for tests only")
         if self.environment == "production":
             if self.email_provider == "file":
                 raise ValueError("EMAIL_PROVIDER=file writes to disk only; use smtp or resend")

@@ -23,6 +23,14 @@ export type Project = Schemas["Project"];
 export type Certification = Schemas["Certification"];
 export type ApplySection = Schemas["ApplyToProfile"]["sections"][number];
 
+export type Company = Schemas["CompanyOut"];
+export type CompanyCreate = components["schemas"]["CompanyCreate"];
+export type Job = Schemas["JobOut"];
+export type JobPage = Schemas["JobPage"];
+export type JobDetail = Schemas["JobDetail"];
+export type JobSummary = Schemas["JobSummary"];
+export type DiscoveryRun = Schemas["RunOut"];
+
 export type FieldErrors = Record<string, string>;
 
 export class ApiError extends Error {

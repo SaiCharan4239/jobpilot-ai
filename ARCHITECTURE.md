@@ -9,8 +9,9 @@ Browser ── Next.js (port 3000) ── /api/* ──> FastAPI (port 8000) ─
                                                    ├── Redis (rate limits)
                                                    ├── File storage (disk or S3)
                                                    ├── Email (SMTP or Resend)
-                                                   └── Claude API (resume reading)
-planned: Celery workers and Beat ── PostgreSQL, Redis, ATS job boards, Playwright
+                                                   ├── Claude API (resume reading)
+                                                   └── Public job boards (Greenhouse, Lever, ...)
+planned: Celery workers and Beat ── PostgreSQL, Redis, job boards, Playwright
 ```
 
 The browser talks to one origin. Next.js forwards `/api/*`, so the session cookie is first-party and
@@ -23,17 +24,18 @@ backend/
   app/core/        settings, database, encryption, passwords, rate limits
   app/models/      SQLAlchemy tables
   app/schemas/     Pydantic input and output
-  app/services/    business logic: auth, profile, resume/, email/, storage, account
+  app/connectors/  one class per job platform, and the guarded HTTP client
+  app/services/    business logic: auth, profile, resume/, discovery/, email/, storage, account
   app/api/         HTTP routes, kept thin
   alembic/         migrations
   tests/           run against real PostgreSQL and Redis
 frontend/
   src/app/(auth)/  sign-up, login, verification, password reset
-  src/app/(app)/   dashboard, profile, resumes, preferences, settings
+  src/app/(app)/   dashboard, jobs, companies, profile, resumes, preferences, settings
   src/components/  shared editors; ui/ holds shadcn-style primitives on Radix
   src/lib/         API client; schema.ts is generated from docs/openapi.json
   e2e/             Playwright tests
-planned: backend/app/connectors (ATS), app/ai (matching, tailoring), app/worker (Celery), app/agent
+planned: backend/app/ai (matching, tailoring), app/worker (Celery), app/agent
 ```
 
 ## Decisions
@@ -72,8 +74,30 @@ a prompt.
 404. `tests/test_isolation.py` covers each resume route with a second user, and checks that every
 route outside sign-up and login refuses anonymous requests.
 
-**Resume reading runs as an in-process background task.** If the server restarts midway, the version
-stays pending and can be retried after 10 minutes. This moves to Celery in Phase 5.
+**Jobs are shared, following is personal.** A posting is stored once per job board. What a user types
+about a company stays in their own `user_companies` row and never changes what others see. A user can
+open only jobs of companies they follow; anything else is 404.
+
+**A company is connected only when it is certain.** An address on a known platform, or a careers page
+that links to one, is proof. From a name alone, likely boards are tried, and one is connected
+automatically only if the platform itself states the same company name. Otherwise the user chooses.
+
+**Closing jobs is careful.** A failed check changes nothing. An empty answer closes jobs only when it
+repeats. Each board has a lock and a minimum interval, so many followers cause one request.
+
+**Unknown stays unknown.** Country, level, salary and requirements are stored only when the posting
+states them, and a preference never hides a job for something it does not state.
+
+**Outbound requests.** Careers pages can be any address, so the client allows only https on public
+hosts, connects to the address it checked, checks every redirect again, honours robots.txt, and limits
+size and time. Behind an outbound proxy, the proxy resolves names and has to block internal ones.
+Descriptions become plain text before storage, and the frontend never renders HTML from a job page.
+
+**To add a platform,** write a class with the members of `Connector` in `app/connectors/base.py` and
+list it in `app/connectors/__init__.py`.
+
+**Resume reading and searches run as in-process background tasks.** If the server restarts midway, a resume
+stays pending and can be retried after 10 minutes, a company lookup after 15 and a search after 30. This moves to Celery in Phase 5.
 
 ## Database
 
@@ -91,13 +115,23 @@ Built in Phase 1:
 | `resume_versions` | unique (`resume_id`, `version_no`), `source`, file details, encrypted `content` |
 | `audit_logs` | `action`, `details`; no personal content; `user_id` is cleared on account deletion |
 
+Built in Phase 2:
+
+| Table | Key columns and rules |
+|---|---|
+| `companies` | shared; created only after a job board was read |
+| `company_sources` | unique (`ats`, `token`); last check, last error |
+| `user_companies` | who follows what, with own name, category and so on; unique per user by company and by name |
+| `jobs` | shared; unique (`source_id`, `external_id`); `closed_at`, `duplicate_of_id` |
+| `job_events` | changed, closed and reopened, with old values |
+| `discovery_runs` | one search of one user, with the result per company |
+
 Primary keys are UUIDs. All other user-owned rows are deleted with the user by foreign keys.
 
 **Planned**, one migration per phase:
 
 | Phase | Tables | Main relationships |
 |---|---|---|
-| 2 | `companies`, `company_sources`, `user_companies`, `jobs`, `discovery_runs` | jobs are global and unique per (`source_id`, `external_id`); `user_companies` holds who follows what |
 | 3 | `job_matches`, `visa_evidence` | matches are unique per (`user_id`, `job_id`, `profile_version_id`); evidence belongs to a company, and optionally to one job, which keeps the two levels apart |
 | 5 | `schedules`, `notifications`, `email_preferences`, `email_templates`, `email_schedules`, `email_delivery_logs` | delivery logs have a unique idempotency key |
 | 6 | `applications`, `application_answers`, `approvals` | applications reference job, profile version and resume version; an approval stores a hash of exactly what was approved |
@@ -107,16 +141,19 @@ pgvector is included in the Docker image; its columns arrive with matching in Ph
 
 ## API
 
-Phase 1 routes, all under `/api` (details in `docs/openapi.json`):
+Routes, all under `/api` (details in `docs/openapi.json`):
 
 | Area | Routes |
 |---|---|
 | Auth | `POST /auth/register`, `/resend-verification`, `/verify-email`, `/login`, `/logout`, `/forgot-password`, `/reset-password`, `/change-password`; `GET /auth/me`, `/auth/sessions`; `DELETE /auth/sessions/{id}` |
 | Profile | `GET` and `PATCH /profile`; `GET /profile/versions`, `/profile/versions/{n}`; `POST /profile/versions/{n}/restore` |
 | Resumes | `GET` and `POST /resumes`; `GET`, `PATCH` and `DELETE /resumes/{id}`; `POST /resumes/{id}/file`; `PUT /resumes/{id}/content`; `GET /resumes/{id}/versions/{n}`; `POST .../parse`, `.../apply-to-profile`; `GET .../download?format=original\|pdf\|docx` |
+| Companies | `GET` and `POST /companies`; `PATCH` and `DELETE /companies/{id}`; `POST .../retry`, `.../choose` |
+| Jobs | `GET /jobs`, `/jobs/{id}`, `/jobs/summary`, `/jobs/countries` |
+| Discovery | `GET` and `POST /discovery-runs` |
 | Account | `GET /account/export`; `POST /account/delete` |
 
-**Planned** areas: `/companies`, `/jobs`, `/matches`, `/schedules`, `/notifications`,
+**Planned** areas: `/matches`, `/schedules`, `/notifications`,
 `/email-preferences`, `/applications`, `/answers`, `/approvals`, `/analytics`.
 
 ## External services
@@ -127,6 +164,6 @@ Phase 1 routes, all under `/api` (details in `docs/openapi.json`):
 | SMTP, including SES and SendGrid | Email | `SMTP_*` | Built |
 | Resend | Email | `RESEND_API_KEY` | Built |
 | S3 or compatible | Files | `S3_*`, `AWS_*` | Built, optional |
-| Public ATS job boards | Discovery, Phase 2 | To be confirmed per platform | Planned |
+| Greenhouse, Lever, Ashby, SmartRecruiters job boards | Discovery | None, public APIs | Built |
 | Embedding model | Semantic matching, Phase 3 | To be chosen | Planned |
 | Government sponsor registers | Visa evidence, Phase 3 | None expected | Planned |

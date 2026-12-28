@@ -69,7 +69,7 @@ def test_every_data_route_requires_login():
         if path in public:
             continue
         url = path.replace("{version_no}", "1")
-        for name in ("resume_id", "session_id"):
+        for name in ("resume_id", "session_id", "company_id", "job_id"):
             url = url.replace(f"{{{name}}}", "00000000-0000-0000-0000-000000000000")
         for method in operations:
             r = anonymous.request(method.upper(), url, json={})
