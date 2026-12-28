@@ -11,6 +11,7 @@ from docx.text.paragraph import Paragraph
 
 from app.core.config import get_settings
 from app.core.errors import ApiError
+from app.services.resume.pdf_text import join_lines, page_lines
 
 PDF = "application/pdf"
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -46,15 +47,15 @@ def detect_type(data: bytes) -> str:
 
 def _pdf(data: bytes) -> Extracted:
     limit = get_settings().resume_max_pages
-    lines: list[str] = []
+    lines: list[dict] = []
     links: list[str] = []
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         if len(pdf.pages) > limit:
             raise ExtractionError(f"The file has more than {limit} pages.")
-        for page in pdf.pages:
-            lines.append(page.extract_text(x_tolerance=1.5) or "")
+        for number, page in enumerate(pdf.pages):
+            lines.extend(page_lines(page, number))
             links.extend(h["uri"] for h in page.hyperlinks if h.get("uri"))
-    return Extracted("\n".join(lines), links)
+    return Extracted("\n".join(join_lines(lines)), links)
 
 
 def _docx(data: bytes) -> Extracted:

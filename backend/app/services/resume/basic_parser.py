@@ -7,6 +7,8 @@ unusual layouts, and the result is labelled as such for the person to review.
 import re
 from typing import Any
 
+from app.services.resume.pdf_text import BULLETS
+
 SECTIONS = {
     "summary": r"(professional |career |executive )?(summary|profile|objective)|about( me)?",
     "experience": r"(professional |work |relevant |employment )?(experience|history)|employment",
@@ -33,7 +35,8 @@ _RANGE = re.compile(
     re.I,
 )
 _SINGLE = re.compile(rf"\(?(?P<end>{_POINT})\)?", re.I)
-_BULLET = re.compile(r"^\s*[•●▪◦‣∙·*\uf0b7–-]\s+")
+_BULLET = re.compile(rf"^\s*(?:[{re.escape(BULLETS)}\uf0b7]|o(?=\s+[A-Z]))\s+")
+_LABEL = re.compile(r"^[A-Z][^:,;|]{1,58}:(?:\s+|$)")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _PHONE = re.compile(r"\+?\(?\d[\d\s().-]{7,17}\d")
 _URL = re.compile(
@@ -96,7 +99,31 @@ def _items(lines: list[str]) -> list[str]:
 
 
 def _parts(line: str) -> list[str]:
-    return [p.strip(" ,;()") for p in _SPLIT.split(line) if p.strip(" ,;()")]
+    return [part for p in _split(_SPLIT, line) if (part := _trim(p))]
+
+
+def _split(pattern: re.Pattern[str], text: str) -> list[str]:
+    """Split, but never inside brackets: "Engineer (Platform, Payments)" is one title."""
+    out, start = [], 0
+    for found in pattern.finditer(text):
+        before = text[: found.start()]
+        inside = before.count("(") > before.count(")") and ")" in text[found.end() :]
+        if not inside:
+            out.append(text[start : found.start()])
+            start = found.end()
+    return [*out, text[start:]]
+
+
+def _trim(text: str) -> str:
+    """Remove separators, and brackets that are around the whole text or lack a partner."""
+    text = text.strip(" ,;")
+    if text.startswith("(") and text.find(")") in (-1, len(text) - 1):
+        text = text[1:].removesuffix(")")
+    if text.count(")") > text.count("(") and text.endswith(")"):
+        text = text[:-1]
+    if text.count("(") > text.count(")") and text.endswith("("):
+        text = text[:-1]
+    return text.strip(" ,;")
 
 
 def _entries(lines: list[str], date: re.Pattern[str]) -> list[dict[str, Any]]:
@@ -111,6 +138,7 @@ def _entries(lines: list[str], date: re.Pattern[str]) -> list[dict[str, Any]]:
             i - 1 > floor
             and i - 1 not in dated
             and not _BULLET.match(previous)
+            and not previous[:1].islower()  # the end of a wrapped bullet point
             and len(previous) < 90
             and not previous.rstrip().endswith((".", ";"))
         )
@@ -125,7 +153,10 @@ def _entries(lines: list[str], date: re.Pattern[str]) -> list[dict[str, Any]]:
         header.append(rest)
         body = lines[i + 1 : stop]
         if start == i and body and not _BULLET.match(body[0]) and len(body[0]) < 90:
-            if len(_parts(rest)) < 2 and any(_BULLET.match(line) for line in body):
+            # Bullets may be drawn as shapes, which leaves only the job title to go by.
+            is_title = _TITLE_WORDS.search(body[0]) and not body[0].endswith(".")
+            has_bullets = any(_BULLET.match(line) for line in body)
+            if len(_parts(rest)) < 2 and (is_title or has_bullets):
                 header.append(body[0])
                 body = body[1:]
         entries.append({"parts": [_parts(h) for h in header], "match": match, "body": body})
@@ -181,20 +212,45 @@ def _education(lines: list[str]) -> list[dict[str, Any]]:
     return out
 
 
+_SKILL_SPLIT = re.compile(r"[,;|•·]|\s{3,}")
+
+
 def _skills(lines: list[str]) -> list[str]:
-    out = []
+    # A line that ends in the middle of a list goes on in the next one.
+    joined: list[str] = []
     for line in lines:
-        text = re.sub(r"^[A-Za-z&/ ]{2,40}:\s*", "", _BULLET.sub("", line)).strip()
-        out += [s.strip(" .") for s in re.split(r"[,;|•·]|\s{3,}", text)]
-    return [s for s in dict.fromkeys(out) if 0 < len(s) <= 60]
+        text = line.strip()
+        goes_on = joined and (joined[-1].endswith((",", "&", "/")) or text[:1].islower())
+        if goes_on and not _BULLET.match(line) and not _LABEL.match(text):
+            joined[-1] += f" {text}"
+        else:
+            joined.append(text)
+    out: list[str] = []
+    for line in joined:
+        text = _LABEL.sub("", _BULLET.sub("", line)).strip()
+        for item in _split(_SKILL_SPLIT, text):
+            group = re.fullmatch(r"([^()]+)\(([^()]+)\)", item.strip())
+            if group and len(item) > 60:  # a long list in brackets: each of them is a skill
+                out += [group.group(1), *_SKILL_SPLIT.split(group.group(2))]
+            else:
+                out.append(item)
+    skills = (_trim(s).strip(" .") for s in out)
+    return [s for s in dict.fromkeys(skills) if 0 < len(s) <= 100]
 
 
 def _projects(lines: list[str]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     has_bullets = any(_BULLET.match(line) for line in lines)
+    after_bullet = False
     for line in lines:
         text = _BULLET.sub("", line).strip()
-        starts_new = not _BULLET.match(line) if has_bullets else len(text) < 80
+        if _BULLET.match(line):
+            starts_new, after_bullet = False, True
+        elif has_bullets:
+            starts_new = not (after_bullet and text[:1].islower())
+            after_bullet = after_bullet and not starts_new
+        else:
+            starts_new = len(text) < 80
         if starts_new or not out:
             name, _, description = text.partition(": ")
             out.append({"name": name, "description": description, "technologies": []})

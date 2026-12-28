@@ -5,10 +5,11 @@ from moto import mock_aws
 
 from app.ai import claude
 from app.core.config import Settings, get_settings
-from app.services.resume import claude_parser, parser
+from app.services.resume import basic_parser, claude_parser, parser
+from app.services.resume.extract import PDF, extract
 from app.services.resume.grounding import ground
 from app.services.storage import FileStore, S3Backend
-from tests.samples import pdf
+from tests.samples import OPERATIONS, POINTS, designed_pdf, pdf
 
 TEXT = """Ana Kovac
 Backend Engineer at Northwind Pay, Mar 2021 - Present
@@ -131,3 +132,61 @@ def test_production_refuses_development_settings():
             smtp_host="mail",
             frontend_url="http://x.example",
         )
+
+
+@pytest.mark.parametrize(
+    ("hanging", "bullet"), [(True, "•"), (True, "-"), (False, "•"), (False, "→")]
+)
+def test_wrapped_lines_stay_together(hanging, bullet):
+    """Reported by a user: points broken at line ends, unreadable symbols and split skills."""
+    data = designed_pdf(hanging, bullet)
+    text = extract(data, PDF).text
+    assert "(cid:" not in text
+    content = parser.parse_resume(data, PDF).content
+    first, second = content.experience
+    assert first.highlights == POINTS[:3]
+    assert second.highlights == [POINTS[3]]
+    assert first.title == "System Development Engineer (Production Engineering / SRE)"
+    assert (first.company, second.company) == ("Northwind Cloud", "Fabrikam Systems")
+    assert content.skills == [*OPERATIONS, "AWS (EC2, S3, Lambda)", "Docker", "Kubernetes"]
+    assert [(p.name, p.description) for p in content.projects] == [
+        ("Alarm Tuner", POINTS[4]),
+        ("Quiet Pager", "Groups related pages"),
+    ]
+
+
+def test_basic_reader_with_plain_text():
+    text = """EXPERIENCE
+Engineer (Payments, Risk) | Northwind | Berlin   Jan 2020 - Present
+- Built a cross-
+functional team
+- Wrote the
+runbooks
+Analyst at Fabrikam (Jan 2018 - Dec 2019)
+- Counted
+SKILLS
+Operations: log
+analysis, corrective
+actions
+Tools:
+Python, Go"""
+    out = basic_parser.parse(text, [])
+    first, second = out["experience"]
+    assert (first["title"], first["company"]) == ("Engineer (Payments, Risk)", "Northwind")
+    assert first["highlights"][1] == "Wrote the runbooks"
+    assert (second["title"], second["company"]) == ("Analyst", "Fabrikam")
+    assert out["skills"] == ["log analysis", "corrective actions", "Python", "Go"]
+
+
+def test_job_title_below_the_employer_without_bullets():
+    text = """EXPERIENCE
+Northwind Cloud Jul 2022 - Present
+System Development Engineer (Production / SRE)
+Reduced the time to detect incidents
+Led incident reviews"""
+    [job] = basic_parser.parse(text, [])["experience"]
+    assert (job["company"], job["title"]) == (
+        "Northwind Cloud",
+        "System Development Engineer (Production / SRE)",
+    )
+    assert len(job["highlights"]) == 2
