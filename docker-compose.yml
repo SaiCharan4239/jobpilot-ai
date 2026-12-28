@@ -57,6 +57,24 @@ services:
       interval: 5s
       retries: 20
 
+  # Searches, scores, resume reading and emails.
+  worker:
+    <<: *backend
+    command: celery -A app.worker.main worker --pool threads --concurrency 6
+    restart: unless-stopped
+    depends_on: &after-migration
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # Wakes the worker every minute. Run only one of these.
+  beat:
+    <<: *backend
+    command: celery -A app.worker.main beat --schedule /tmp/beat
+    restart: unless-stopped
+    depends_on: *after-migration
+
   frontend:
     build: ./frontend
     ports:

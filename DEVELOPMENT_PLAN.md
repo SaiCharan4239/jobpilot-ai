@@ -28,9 +28,6 @@ Known limitations:
 - Values from before a user removed them by hand can come back when a file is read again. Removed
   skills and points stay removed.
 - Generated PDFs cover Latin, Greek and Cyrillic, but not Chinese, Japanese, Korean or Indic scripts.
-- "Pause my job search" is stored, but there is no search to pause until Phase 5.
-- Expired sessions and email tokens are refused, but are only cleaned up when the user logs in or asks
-  for a new one. A cleanup job comes with Phase 5.
 
 ## Phase 2: Job discovery (done, with the platforms below)
 
@@ -48,8 +45,6 @@ SmartRecruiters (connector only). Lever EU was only checked for an unknown board
 Known limitations:
 
 - Jobs come only from followed companies. Companies with their own job site are not covered.
-- Searches start when the user asks. Automatic ones come with Phase 5. Searches and lookups run inside
-  the API process, so a restart interrupts them; they can be started again after 15 to 30 minutes.
 - "Fits my preferences" compares stated facts and the words of the job title. "Product Manager" also
   finds "Product Marketing Manager". Target cities and industries are not used yet.
 - Requirements, years and education are read by rules, mostly for English postings, and can be missing.
@@ -80,7 +75,7 @@ Known limitations:
 - Only the United Kingdom and the Netherlands have a register here. For other countries, only the posting counts.
 - Registers list legal names. The match is by name, so it is evidence and not proof, and a trading name can be missed.
 - Skills are recognised from a list, mostly technical and business terms. Others are missed without Claude.
-- Scoring runs inside the API process until Phase 5. An interrupted one can be started again on the Jobs page.
+- An interrupted scoring can be started again on the Jobs page.
 
 ## Phase 4: Resume optimization (done)
 
@@ -102,11 +97,22 @@ Known limitations:
 - Format checks look at the content that was read, not at the layout of the uploaded file.
 - Project descriptions are reordered but not reworded.
 
-## Phase 5: Scheduling and email (next)
+## Phase 5: Scheduling and email (done)
 
-- [ ] Celery and Beat, per-user schedules in the user's time zone; move resume reading there
-- [ ] Daily digest, including days without new jobs; immediate alerts; preferences; unsubscribe
-- [ ] Delivery log, retries, bounces, idempotency; in-app notifications
+- [x] Celery and Beat; resume reading, lookups, scoring and searches run in the worker
+- [x] Schedules per user, in their time zone: daily, twice a day, weekly or custom; add, change, pause, delete
+- [x] Daily summary at 9:00 local time by default, also on days without new jobs; a summary on request
+- [x] Immediate alerts, preferences, unsubscribing without login and with one click from the mail program
+- [x] Delivery log, retries, idempotency, bounces and complaints; Resend, SES, SendGrid, SMTP and a fallback
+- [x] Notifications in the app; clean-up of expired sessions, tokens and old logs
+
+Known limitations:
+
+- Resend, SES and SendGrid are tested against stand-ins, not the live services.
+- Bounces and complaints are recorded for Resend only. For SES and SendGrid, see their own dashboards.
+- Email templates are files in the code, not editable in the app.
+- Nothing runs while the computer or Docker is off. Missed searches run once afterwards.
+- The time zone is taken from the browser at the first visit and can be changed on the Automation page.
 
 ## Phase 6: Application automation
 
@@ -130,8 +136,11 @@ Known limitations:
 
 | # | Scenario | State |
 |---|---|---|
-| 1 | New user | Everything except configuring an automatic search (Phase 5) |
+| 1 | New user | Done |
 | 10 | Multi-user isolation | Profiles, preferences, resumes, sessions, followed companies and jobs; extended in each phase |
-| 11 | Profile modification | Versioning works; its effect on searches and applications comes in Phases 3 and 6 |
+| 11 | Profile modification | Versioning works; used by searches and scores; its effect on applications comes in Phase 6 |
 | 2 | Five companies, three roles | Done, in backend and browser tests |
-| 3 to 9 | Matching to daily email | Not started |
+| 3 | Automatic search | Done, with a real scheduled run in the browser tests |
+| 4 to 6 | Matching, visa evidence, tailored resume | Done, see Phases 3 and 4 |
+| 7 and 8 | Applying with approval, tracking | Not started |
+| 9 | Daily email | Done; live email provider not tried |

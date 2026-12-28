@@ -67,6 +67,9 @@ def test_every_data_route_requires_login():
         "/api/auth/login",
         "/api/auth/forgot-password",
         "/api/auth/reset-password",
+        "/api/email/unsubscribe",
+        "/api/email/unsubscribe/one-click",
+        "/api/email/webhooks/resend",
     }
     anonymous = TestClient(app)
     checked = 0
@@ -74,7 +77,7 @@ def test_every_data_route_requires_login():
         if path in public:
             continue
         url = path.replace("{version_no}", "1")
-        for name in ("resume_id", "session_id", "company_id", "job_id"):
+        for name in ("resume_id", "session_id", "company_id", "job_id", "schedule_id"):
             url = url.replace(f"{{{name}}}", "00000000-0000-0000-0000-000000000000")
         for method in operations:
             r = anonymous.request(method.upper(), url, json={})

@@ -35,6 +35,8 @@ from app.services.matching import service as match_service
 from app.services.matching.score import category_of, recommendation
 from app.services.tailoring import service as tailoring
 from app.services.visa import registers
+from app.worker import tasks as work
+from app.worker.dispatch import dispatch
 
 companies = APIRouter(prefix="/companies", tags=["companies"])
 jobs = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -93,8 +95,7 @@ def add(body: CompanyImport, user: CurrentUser, db: Db, tasks: BackgroundTasks) 
     """Follow one or more companies, then look for their job boards in the background."""
     _limit_lookups(user.id)
     added, known = company_service.add_companies(db, user.id, body.companies)
-    tasks.add_task(company_service.resolve_all, [row.id for row in added])
-    tasks.add_task(match_service.refresh_matches, user.id)
+    tasks.add_task(dispatch, work.find_boards, str(user.id), [str(row.id) for row in added])
     return ImportResult(added=len(added), already_followed=known)
 
 
@@ -107,16 +108,14 @@ def update(
         _limit_lookups(user.id)
     row, resolve = company_service.update_company(db, user.id, company_id, body)
     if resolve:
-        tasks.add_task(company_service.resolve, row.id)
-        tasks.add_task(match_service.refresh_matches, user.id)
+        tasks.add_task(dispatch, work.find_boards, str(user.id), [str(row.id)])
 
 
 @companies.post("/{company_id}/retry", status_code=202)
 def retry(company_id: uuid.UUID, user: CurrentUser, db: Db, tasks: BackgroundTasks) -> None:
     _limit_lookups(user.id)
     row = company_service.retry(db, user.id, company_id)
-    tasks.add_task(company_service.resolve, row.id)
-    tasks.add_task(match_service.refresh_matches, user.id)
+    tasks.add_task(dispatch, work.find_boards, str(user.id), [str(row.id)])
 
 
 @companies.post("/{company_id}/choose", status_code=202)
@@ -125,8 +124,8 @@ def choose(
 ) -> None:
     """Confirm which of the boards found under this name belongs to the company."""
     company_service.choose(db, user.id, company_id, body.ats, body.token)
-    tasks.add_task(company_service.resolve, company_id, (body.ats, body.token))
-    tasks.add_task(match_service.refresh_matches, user.id)
+    choice = [body.ats, body.token]
+    tasks.add_task(dispatch, work.find_boards, str(user.id), [str(company_id)], choice)
 
 
 @companies.delete("/{company_id}", status_code=204)
@@ -172,7 +171,7 @@ def countries(user: CurrentUser, db: Db) -> list[str]:
 def score(user: CurrentUser, tasks: BackgroundTasks) -> None:
     """Compare all open jobs with the profile again."""
     enforce("score", str(user.id), 20, 3600)
-    tasks.add_task(match_service.refresh_matches, user.id)
+    tasks.add_task(dispatch, work.score_jobs, str(user.id))
 
 
 @jobs.get("/{job_id}")
@@ -231,7 +230,7 @@ def review(job_id: uuid.UUID, user: CurrentUser, db: Db, tasks: BackgroundTasks)
     """Ask Claude for a detailed comparison of this job with the profile."""
     enforce("review", str(user.id), 30, 3600)
     if match_service.request_review(db, user.id, job_id):
-        tasks.add_task(match_service.make_review, user.id, job_id)
+        tasks.add_task(dispatch, work.review_job, str(user.id), str(job_id))
 
 
 @visa.get("")
@@ -265,7 +264,9 @@ def _run(run: DiscoveryRun) -> RunOut:
             "status": run.status,
             "started_at": run.created_at,
             "finished_at": run.finished_at,
-            "companies": run.results,
+            "companies": [{k: v for k, v in r.items() if k != "source"} for r in run.results],
+            "trigger": run.trigger,
+            "retry_at": run.retry_at,
         }
     )
 
@@ -276,8 +277,7 @@ def start(user: CurrentUser, db: Db, tasks: BackgroundTasks) -> RunOut:
     enforce("run", str(user.id), 12, 3600)
     run, is_new = run_service.start_run(db, user.id)
     if is_new:
-        tasks.add_task(run_service.execute_run, run.id)
-        tasks.add_task(match_service.refresh_matches, user.id)
+        tasks.add_task(dispatch, work.search, str(run.id))
     return _run(run)
 
 

@@ -42,6 +42,15 @@ export type ResumeChange = Schemas["Change"];
 export type ShortlistItem = Schemas["ShortlistOut"];
 export type DiscoveryRun = Schemas["RunOut"];
 
+export type Automation = Schemas["AutomationOut"];
+export type Schedule = Schemas["ScheduleOut"];
+export type ScheduleInput = Schemas["ScheduleIn"];
+export type NotificationItem = Schemas["NotificationOut"];
+export type NotificationPage = Schemas["NotificationPage"];
+export type EmailOverview = Schemas["EmailOverview"];
+export type EmailSettings = Schemas["EmailSettings"];
+export type Delivery = Schemas["DeliveryOut"];
+
 export type FieldErrors = Record<string, string>;
 
 export class ApiError extends Error {

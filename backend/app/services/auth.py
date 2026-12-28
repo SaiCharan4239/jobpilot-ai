@@ -10,6 +10,7 @@ from app.core.errors import ApiError
 from app.core.security import hash_password, new_token, token_digest, verify_password
 from app.models import EmailToken, User, UserSession
 from app.services import audit
+from app.services.automation.schedules import create_defaults
 from app.services.profile import create_empty_profile
 
 
@@ -64,6 +65,7 @@ def register(db: Session, email: str, password: str) -> str | None:
     )
     if user_id is not None:
         create_empty_profile(db, user_id)
+        create_defaults(db, user_id)
         audit.record(db, "auth.registered", user_id)
     else:
         user = _find(db, email)

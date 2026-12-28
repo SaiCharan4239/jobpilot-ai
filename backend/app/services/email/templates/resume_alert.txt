@@ -1,0 +1,8 @@
+{% import "parts.txt" as ui %}
+{{ headline }}
+
+{{ intro }}
+
+Look at the changes: {{ url }}
+
+{{ ui.footer(app, base, unsubscribe_url) }}

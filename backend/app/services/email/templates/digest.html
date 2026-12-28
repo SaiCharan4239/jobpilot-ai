@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ headline }}{% endblock %}
+{% block preheader %}{{ status }}{% endblock %}
+{% block content %}
+{% import "parts.html" as ui %}
+<h1 style="margin:0 0 6px;font-size:22px;line-height:1.3">{{ headline }}</h1>
+<p style="margin:0 0 16px;font-size:14px;color:#4d6470">{{ period }}</p>
+<p style="margin:0 0 20px;line-height:1.55">{{ status }}</p>
+{% if new_relevant %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eaf3f6;border-radius:8px"><tr>
+{% for value, label in numbers %}
+<td align="center" style="padding:14px 6px"><span style="font-size:22px;font-weight:bold">{{ value }}</span><br><span style="font-size:12px;color:#4d6470">{{ label }}</span></td>
+{% endfor %}
+</tr></table>
+{{ ui.heading("Best new matches") }}
+{% for job in top %}{{ ui.job_card(job) }}{% endfor %}
+{% if more %}<p style="margin:0 0 12px;font-size:14px"><a href="{{ jobs_url }}" style="color:#b80f69;font-weight:bold">See {{ more }} more</a></p>{% endif %}
+{% endif %}
+{% if resumes %}
+{{ ui.heading("Resumes waiting for you") }}
+<ul style="margin:0;padding:0 0 0 20px;line-height:1.7">{% for r in resumes %}<li><a href="{{ r.url }}" style="color:#b80f69">{{ r.title }}, {{ r.company }}</a>: {{ r.todo }}</li>{% endfor %}</ul>
+{% endif %}
+{% if by_company %}
+{{ ui.heading("New jobs by company") }}
+<p style="margin:0;line-height:1.7">{% for name, n in by_company %}{{ name }} <strong>{{ n }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+{% endif %}
+{% if by_country %}
+{{ ui.heading("New jobs by country") }}
+<p style="margin:0;line-height:1.7">{% for name, n in by_country %}{{ name }} <strong>{{ n }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+{% endif %}
+{% if closed %}
+{{ ui.heading("Recently closed") }}
+<ul style="margin:0;padding:0 0 0 20px;line-height:1.7">{% for c in closed %}<li>{{ c.title }}, {{ c.company }}{% if c.shortlisted %} (on your shortlist){% endif %}</li>{% endfor %}</ul>
+{% endif %}
+{% if missing %}
+{{ ui.heading("Missing from your profile") }}
+<ul style="margin:0;padding:0 0 0 20px;line-height:1.7">{% for m in missing %}<li><a href="{{ m.url }}" style="color:#b80f69">{{ m.label }}</a></li>{% endfor %}</ul>
+{% endif %}
+<p style="margin:28px 0 0">{{ ui.button(base ~ "/", "Open your dashboard") }}</p>
+{% endblock %}

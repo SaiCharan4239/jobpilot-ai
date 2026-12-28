@@ -15,6 +15,8 @@ class User(IdMixin, TimestampMixin, Base):
     email: Mapped[str] = mapped_column(String(320), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # IANA name such as Asia/Kolkata. Null until the browser or the user tells us; then UTC is used.
+    timezone: Mapped[str | None] = mapped_column(String(64))
 
 
 class UserSession(IdMixin, CreatedMixin, Base):

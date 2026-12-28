@@ -1,0 +1,17 @@
+{% macro job_text(job) %}
+* {{ job.title }}, {{ job.company }}{% if job.score is not none %} ({{ job.score }}% match){% endif %}
+
+{% if job.location %}
+  {{ job.location }}
+{% endif %}
+  {{ job.sponsorship }}. {{ job.eligibility }}.
+  Details: {{ job.url }}
+  Posting: {{ job.apply_url }}
+
+{% endmacro %}
+{% macro footer(app, base, unsubscribe_url) %}
+--
+{{ app }}
+Change email settings: {{ base }}/emails
+Unsubscribe: {{ unsubscribe_url }}
+{% endmacro %}

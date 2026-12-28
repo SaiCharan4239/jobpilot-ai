@@ -270,3 +270,6 @@ class RunOut(Strict):
     started_at: datetime
     finished_at: datetime | None
     companies: list[RunCompany]
+    trigger: Literal["manual", "schedule"]
+    # When the companies that failed are tried again.
+    retry_at: datetime | None

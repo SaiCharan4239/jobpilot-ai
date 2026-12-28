@@ -3,9 +3,10 @@
 A multi-user assistant for job applications. The plan covers profile and resumes, job discovery,
 matching, visa research, tailored resumes, form filling with your approval, and tracking.
 
-**Status: Phases 1 to 4 of 9 are built.** You can create an account, upload resumes, maintain a
+**Status: Phases 1 to 5 of 9 are built.** You can create an account, upload resumes, maintain a
 versioned profile and job preferences, follow companies, and search their open jobs. Job boards on
-Greenhouse, Lever, Ashby and SmartRecruiters are read when you ask for it. Each job gets a match score
+Greenhouse, Lever, Ashby and SmartRecruiters are read on your schedule, and when you ask for it. A daily
+email sums up what is new, and strong matches can be sent at once. Each job gets a match score
 with an explanation, a separate answer to whether you may apply, and evidence about visa sponsorship.
 For each job you choose between your resume as it is and a version tailored to the job, which is used only
 after you approve it. Nothing applies to jobs yet. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for what is done and what comes next, and
@@ -22,6 +23,12 @@ docker compose up --build
 
 Open http://localhost:3000. The confirmation email arrives in the local test inbox at
 http://localhost:8025, not in a real one.
+
+Automatic searches and emails need the `worker` and `beat` services, which start with the others. Nothing
+happens while the computer sleeps or Docker is off. A search that was missed runs once after the start.
+
+To get emails in a real inbox, set `EMAIL_PROVIDER` and its key in `.env`. With Resend, create a key, set
+`EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and an `EMAIL_FROM` address of a domain that you verified there.
 
 Optional: set `ANTHROPIC_API_KEY` in `.env`. Claude then reads resumes, reads the requirements of your
 best matching jobs, and on request reviews a job or words your resume for it. Without it, rules do the reading, which needs
@@ -44,6 +51,10 @@ cp ../.env.example .env    # set ENCRYPTION_KEYS, and EMAIL_PROVIDER=file to wri
 uv sync
 uv run alembic upgrade head
 uv run uvicorn app.main:app --reload --no-proxy-headers
+
+# Automatic searches and emails, in another terminal
+cd backend
+uv run celery -A app.worker.main worker --beat --pool threads --concurrency 6
 
 # Web app, on port 3000, in another terminal
 cd frontend

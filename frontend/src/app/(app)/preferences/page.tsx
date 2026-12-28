@@ -165,7 +165,7 @@ export default function PreferencesPage() {
         <Weights value={value.match_weights} onChange={(match_weights) => set({ match_weights })} />
       </Section>
 
-      <Section title="Job search" description="Automatic search is not available yet. This choice is kept for when it is.">
+      <Section title="Job search" description="Stops all automatic searches until you turn this off. The times are set under Automation.">
         <Check label="Pause my job search" checked={value.search_paused} onChange={(e) => set({ search_paused: e.target.checked })} />
       </Section>
 

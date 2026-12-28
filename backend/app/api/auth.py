@@ -112,7 +112,7 @@ def change(body: PasswordChange, auth: Auth, db: Db) -> None:
 
 @router.get("/me")
 def me(user: CurrentUser) -> UserOut:
-    return UserOut(id=user.id, email=user.email, created_at=user.created_at)
+    return UserOut(id=user.id, email=user.email, created_at=user.created_at, timezone=user.timezone)
 
 
 @router.get("/sessions")

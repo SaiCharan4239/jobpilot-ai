@@ -3,18 +3,47 @@
 import io
 import json
 import logging
+import uuid
 import zipfile
+from collections.abc import Iterable
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
-from app.models import AuditLog, Job, ShortlistedJob, User, UserCompany
+from app.models import (
+    AuditLog,
+    DiscoveryRun,
+    EmailDelivery,
+    EmailPreferences,
+    EmailSchedule,
+    Job,
+    Notification,
+    Schedule,
+    ShortlistedJob,
+    User,
+    UserCompany,
+)
+from app.models.base import Base
 from app.services import audit
 from app.services.profile import get_profile, list_versions
 from app.services.resume.service import list_resumes
 from app.services.storage import get_store
 
 log = logging.getLogger(__name__)
+
+
+def _own(db: Session, table: type, user_id: uuid.UUID) -> Iterable:
+    return db.scalars(
+        select(table).where(table.user_id == user_id).order_by(table.created_at, table.id)
+    )
+
+
+def _plain(row: Base) -> dict:
+    return {
+        column.key: getattr(row, column.key)
+        for column in inspect(row).mapper.column_attrs
+        if column.key != "user_id"
+    }
 
 
 def export(db: Session, user: User) -> bytes:
@@ -88,6 +117,13 @@ def export(db: Session, user: User) -> bytes:
                     .where(ShortlistedJob.user_id == user.id)
                 )
             ],
+            "timezone": user.timezone,
+            "automation": [_plain(row) for row in _own(db, Schedule, user.id)],
+            "searches": [_plain(row) for row in _own(db, DiscoveryRun, user.id)],
+            "email_preferences": [_plain(row) for row in _own(db, EmailPreferences, user.id)],
+            "email_schedule": [_plain(row) for row in _own(db, EmailSchedule, user.id)],
+            "emails": [_plain(row) for row in _own(db, EmailDelivery, user.id)],
+            "notifications": [_plain(row) for row in _own(db, Notification, user.id)],
             "activity": [
                 {"at": row.created_at, "action": row.action, "details": row.details}
                 for row in db.scalars(

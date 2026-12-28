@@ -6,14 +6,15 @@ Sections marked **planned** describe later phases and do not exist in the code y
 
 ```
 Browser ── Next.js (port 3000) ── /api/* ──> FastAPI (port 8000) ── PostgreSQL
-                                                   ├── Redis (rate limits)
+                                                   ├── Redis (rate limits, queue)
                                                    ├── File storage (disk or S3)
-                                                   ├── Email (SMTP or Resend)
+                                                   ├── Email (Resend, SES, SendGrid or SMTP)
                                                    ├── Claude API (reading, reviews, wording of resumes)
                                                    ├── Public job boards (Greenhouse, Lever, ...)
                                                    ├── Government sponsor registers (GB, NL)
                                                    └── Embedding model (runs in the API process)
-planned: Celery workers and Beat ── PostgreSQL, Redis, job boards, Playwright
+Celery Beat ── every minute ──> Redis ──> Celery worker ── the same services as the API
+planned: Playwright in the worker
 ```
 
 The browser talks to one origin. Next.js forwards `/api/*`, so the session cookie is first-party and
@@ -133,8 +134,20 @@ Descriptions become plain text before storage, and the frontend never renders HT
 **To add a platform,** write a class with the members of `Connector` in `app/connectors/base.py` and
 list it in `app/connectors/__init__.py`.
 
-**Resume reading and searches run as in-process background tasks.** If the server restarts midway, a resume
-stays pending and can be retried after 10 minutes, a company lookup after 15 and a search after 30. This moves to Celery in Phase 5.
+**The database decides what is due, not the queue.** Beat only sends a "tick" every minute. A tick claims due
+schedules and emails with row locks (`services/automation/schedules.py`, `services/email/queue.py`), so
+several workers, restarts and lost messages neither lose work nor do it twice. A schedule missed several
+times runs once. Times are kept as local clock times and computed with the time zone of the user, so they stay
+the same when the clocks change.
+
+**Each email is sent once.** `email_delivery_logs` has a unique key per user and occasion. The row is claimed
+before sending, passes its key on to the provider where that is supported, and is tried again after 1, 5, 30
+and 120 minutes. Settings are checked again right before sending. A bounce or complaint, reported by the
+signed Resend webhook, pauses the emails to that address.
+
+**Without the queue** the API does the work itself, so uploads and searches by hand still work. The Automation
+page says when the worker is not running. Task arguments are ids, never personal data. Work that was
+interrupted can be started again: a resume after 10 minutes, a company lookup after 15 and a search after 30.
 
 ## Database
 
@@ -179,13 +192,24 @@ Built in Phase 4:
 | `shortlisted_jobs` | one per user and job; choice, status, encrypted suggestions, approved resume version |
 | `resumes`, `resume_versions` | new columns `is_tailored`, `job_id` and `based_on_version_id` |
 
+Built in Phase 5:
+
+| Table | Key columns and rules |
+|---|---|
+| `schedules` | many per user; local times and weekdays, filters, `next_run_at` |
+| `email_schedules`, `email_preferences` | one each per user; time of the summary, kinds of alerts, pause |
+| `email_delivery_logs` | unique (`user_id`, `idempotency_key`); status, attempts, encrypted content |
+| `notifications` | unique (`user_id`, `dedupe_key`), `read_at` |
+| `users`, `job_matches`, `discovery_runs` | new columns `timezone`; `announced_at`; trigger, schedule and attempts |
+
+Email templates are files in `app/services/email/templates`, with a version number in the log, not a table.
+
 Primary keys are UUIDs. All other user-owned rows are deleted with the user by foreign keys.
 
 **Planned**, one migration per phase:
 
 | Phase | Tables | Main relationships |
 |---|---|---|
-| 5 | `schedules`, `notifications`, `email_preferences`, `email_templates`, `email_schedules`, `email_delivery_logs` | delivery logs have a unique idempotency key |
 | 6 | `applications`, `application_answers`, `approvals` | applications reference job, profile version and resume version; an approval stores a hash of exactly what was approved |
 | 7 | `application_events` | append-only status history |
 
@@ -203,18 +227,21 @@ Routes, all under `/api` (details in `docs/openapi.json`):
 | Job resumes | `GET /shortlist`; `PUT` and `DELETE /jobs/{id}/shortlist`; `GET`, `PUT` and `PATCH /jobs/{id}/resume`; `POST .../approve`, `.../approve-version`; `GET .../draft?format=pdf\|docx` |
 | Visa | `GET /visa` |
 | Discovery | `GET` and `POST /discovery-runs` |
+| Automation | `GET /automation`; `PUT /automation/timezone`; `POST /automation/schedules`; `PUT` and `DELETE /automation/schedules/{id}` |
+| Notifications | `GET /notifications`; `POST /notifications/read` |
+| Emails | `GET /email`; `PUT /email/settings`; `POST /email/send-now`, `/email/confirm-address`, `/email/unsubscribe`, `/email/unsubscribe/one-click`, `/email/webhooks/resend` |
 | Account | `GET /account/export`; `POST /account/delete` |
 
-**Planned** areas: `/schedules`, `/notifications`,
-`/email-preferences`, `/applications`, `/answers`, `/approvals`, `/analytics`.
+**Planned** areas: `/applications`, `/answers`, `/approvals`, `/analytics`.
 
 ## External services
 
 | Service | Needed for | Credentials | Status |
 |---|---|---|---|
 | Claude API | Resumes, job requirements and reviews, and later writing | `ANTHROPIC_API_KEY` | Built, optional |
-| SMTP, including SES and SendGrid | Email | `SMTP_*` | Built |
-| Resend | Email | `RESEND_API_KEY` | Built |
+| SMTP | Email, also as a fallback | `SMTP_*` | Built |
+| Resend | Email, delivery reports | `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | Built, not tried live |
+| Amazon SES, SendGrid | Email | `SES_REGION` and `AWS_*`; `SENDGRID_API_KEY` | Built, not tried live |
 | S3 or compatible | Files | `S3_*`, `AWS_*` | Built, optional |
 | Greenhouse, Lever, Ashby, SmartRecruiters job boards | Discovery | None, public APIs | Built |
 | Embedding model | Semantic matching | None; all-MiniLM-L6-v2, downloaded once | Built |

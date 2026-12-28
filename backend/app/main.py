@@ -5,7 +5,17 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.api import account, auth, discovery, profile, resumes, tailoring
+from app.api import (
+    account,
+    auth,
+    automation,
+    discovery,
+    emails,
+    notifications,
+    profile,
+    resumes,
+    tailoring,
+)
 from app.api.deps import Db
 from app.core.config import get_settings
 
@@ -14,7 +24,7 @@ settings = get_settings()
 
 app = FastAPI(
     title=f"{settings.app_name} API",
-    version="0.4.0",
+    version="0.5.0",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
     redoc_url=None,
@@ -69,7 +79,7 @@ def health(db: Db) -> dict[str, str]:
     return {"status": "ok"}
 
 
-for module in (auth, profile, resumes, tailoring, account):
+for module in (auth, profile, resumes, tailoring, automation, notifications, emails, account):
     api.include_router(module.router)
 for router in (discovery.companies, discovery.jobs, discovery.runs, discovery.visa):
     api.include_router(router)

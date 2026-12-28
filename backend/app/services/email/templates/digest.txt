@@ -1,0 +1,61 @@
+{% import "parts.txt" as ui %}
+{{ headline }}
+{{ period }}
+
+{{ status }}
+
+{% if new_relevant %}
+{% for value, label in numbers %}
+{{ label }}: {{ value }}
+{% endfor %}
+
+BEST NEW MATCHES
+
+{% for job in top %}
+{{ ui.job_text(job) }}
+{% endfor %}
+{% if more %}
+See {{ more }} more: {{ jobs_url }}
+
+{% endif %}
+{% endif %}
+{% if resumes %}
+RESUMES WAITING FOR YOU
+{% for r in resumes %}
+* {{ r.title }}, {{ r.company }}: {{ r.todo }}
+  {{ r.url }}
+{% endfor %}
+
+{% endif %}
+{% if by_company %}
+NEW JOBS BY COMPANY
+{% for name, n in by_company %}
+* {{ name }}: {{ n }}
+{% endfor %}
+
+{% endif %}
+{% if by_country %}
+NEW JOBS BY COUNTRY
+{% for name, n in by_country %}
+* {{ name }}: {{ n }}
+{% endfor %}
+
+{% endif %}
+{% if closed %}
+RECENTLY CLOSED
+{% for c in closed %}
+* {{ c.title }}, {{ c.company }}{% if c.shortlisted %} (on your shortlist){% endif %}
+
+{% endfor %}
+
+{% endif %}
+{% if missing %}
+MISSING FROM YOUR PROFILE
+{% for m in missing %}
+* {{ m.label }}: {{ m.url }}
+{% endfor %}
+
+{% endif %}
+Your dashboard: {{ base }}/
+
+{{ ui.footer(app, base, unsubscribe_url) }}

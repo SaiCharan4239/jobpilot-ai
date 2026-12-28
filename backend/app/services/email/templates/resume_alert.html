@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ headline }}{% endblock %}
+{% block preheader %}{{ intro }}{% endblock %}
+{% block content %}
+{% import "parts.html" as ui %}
+<h1 style="margin:0 0 10px;font-size:22px;line-height:1.3">{{ headline }}</h1>
+<p style="margin:0 0 24px;line-height:1.55">{{ intro }}</p>
+<p style="margin:0">{{ ui.button(url, "Look at the changes") }}</p>
+{% endblock %}

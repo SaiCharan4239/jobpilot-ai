@@ -71,6 +71,8 @@ class JobMatch(IdMixin, TimestampMixin, Base):
     review: Mapped[dict | None] = mapped_column(EncryptedJSON)
     review_status: Mapped[str | None] = mapped_column(String(10))  # pending, done or failed
     review_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set once the user was told about this job, so that it is never announced twice.
+    announced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class VisaEvidence(IdMixin, Base):

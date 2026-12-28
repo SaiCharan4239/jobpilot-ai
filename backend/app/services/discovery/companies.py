@@ -15,6 +15,7 @@ from app.core.errors import ApiError, not_found
 from app.models import Company, CompanySource, Job, User, UserCompany
 from app.schemas.discovery import CompanyCreate, CompanyUpdate
 from app.services import audit
+from app.services.automation import schedules
 from app.services.discovery.resolve import Unsupported, from_name, from_url, same_name
 from app.services.discovery.sync import sync_source
 
@@ -127,6 +128,7 @@ def retry(db: Session, user_id: uuid.UUID, follow_id: uuid.UUID) -> UserCompany:
 
 def remove_company(db: Session, user_id: uuid.UUID, follow_id: uuid.UUID) -> None:
     db.delete(get_followed(db, user_id, follow_id))
+    schedules.forget_company(db, user_id, follow_id)
     audit.record(db, "companies.removed", user_id)
     db.commit()
 
@@ -257,11 +259,6 @@ def resolve(follow_id: uuid.UUID, choice: tuple[str, str] | None = None) -> None
     except Exception:
         log.exception("Looking up company %s failed", follow_id)
         _finish(follow_id, "error", "Something went wrong. Try again.")
-
-
-def resolve_all(follow_ids: list[uuid.UUID]) -> None:
-    for follow_id in follow_ids:
-        resolve(follow_id)
 
 
 def choose(db: Session, user_id: uuid.UUID, follow_id: uuid.UUID, ats: str, token: str) -> None:

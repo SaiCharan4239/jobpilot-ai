@@ -152,12 +152,26 @@ class DiscoveryRun(IdMixin, CreatedMixin, Base):
     """One search for a user, across the companies they follow."""
 
     __tablename__ = "discovery_runs"
-    __table_args__ = (CheckConstraint("status IN ('running', 'done', 'failed')", name="status"),)
+    __table_args__ = (
+        CheckConstraint("status IN ('running', 'done', 'failed')", name="status"),
+        CheckConstraint("trigger IN ('manual', 'schedule')", name="trigger"),
+        Index("ix_discovery_runs_retry", "retry_at", postgresql_where=text("retry_at IS NOT NULL")),
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     status: Mapped[str] = mapped_column(String(10), default="running")
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Per company: {name, new, changed, closed, open, error, skipped}
+    trigger: Mapped[str] = mapped_column(String(10), default="manual", server_default="manual")
+    schedule_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("schedules.id", ondelete="SET NULL"), index=True
+    )
+    # Companies that failed in an automatic search are tried again at `retry_at`.
+    attempt: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    attempt_started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Per company: {source, name, new, changed, closed, open, error, skipped}
     results: Mapped[list[dict]] = mapped_column(JSONB, default=list, server_default="[]")

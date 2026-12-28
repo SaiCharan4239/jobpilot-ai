@@ -17,6 +17,8 @@ from app.schemas.tailoring import (
 from app.services.resume import render
 from app.services.resume.extract import DOCX, PDF
 from app.services.tailoring import service
+from app.worker import tasks as work
+from app.worker.dispatch import dispatch
 
 router = APIRouter(tags=["job resumes"])
 
@@ -51,7 +53,7 @@ def choose(
         enforce("tailor", str(user.id), 30, 3600)
     revision = service.choose(db, user.id, job_id, body.choice, body.resume_id)
     if revision is not None:
-        tasks.add_task(service.make_proposal, user.id, job_id, revision)
+        tasks.add_task(dispatch, work.tailor_resume, str(user.id), str(job_id), revision)
     return service.read(db, user.id, job_id)
 
 

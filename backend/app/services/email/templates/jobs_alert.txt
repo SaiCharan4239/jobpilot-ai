@@ -1,0 +1,11 @@
+{% import "parts.txt" as ui %}
+{{ headline }}
+
+{{ intro }}
+
+{% for job in jobs %}
+{{ ui.job_text(job) }}
+{% endfor %}
+{{ "See " ~ more ~ " more" if more else "Open your jobs" }}: {{ jobs_url }}
+
+{{ ui.footer(app, base, unsubscribe_url) }}

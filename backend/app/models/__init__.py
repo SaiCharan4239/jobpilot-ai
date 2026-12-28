@@ -1,3 +1,10 @@
+from app.models.automation import (
+    EmailDelivery,
+    EmailPreferences,
+    EmailSchedule,
+    Notification,
+    Schedule,
+)
 from app.models.base import Base
 from app.models.discovery import (
     Company,
@@ -25,14 +32,19 @@ __all__ = [
     "Company",
     "CompanySource",
     "DiscoveryRun",
+    "EmailDelivery",
+    "EmailPreferences",
+    "EmailSchedule",
     "EmailToken",
     "Job",
     "JobAnalysis",
     "JobEvent",
     "JobMatch",
+    "Notification",
     "RegisteredSponsor",
     "Resume",
     "ResumeVersion",
+    "Schedule",
     "ShortlistedJob",
     "SponsorRegister",
     "User",

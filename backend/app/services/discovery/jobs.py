@@ -33,6 +33,23 @@ def _visible(user_id: uuid.UUID) -> Select:
     )
 
 
+def open_jobs_of(user_id: uuid.UUID) -> Select:
+    """Open jobs with the company as the user follows it, and the match."""
+    return (
+        select(Job, UserCompany, JobMatch)
+        .join(UserCompany, UserCompany.company_id == Job.company_id)
+        .join(JobMatch, and_(JobMatch.job_id == Job.id, JobMatch.user_id == user_id))
+        .where(
+            UserCompany.user_id == user_id, Job.closed_at.is_(None), Job.duplicate_of_id.is_(None)
+        )
+    )
+
+
+def arrived_at() -> ColumnElement[datetime]:
+    """When a job became visible to the user: found, or its company followed, if that was later."""
+    return func.greatest(Job.first_seen_at, UserCompany.created_at)
+
+
 def _any_country(codes: list[str]) -> ColumnElement[bool]:
     return Job.countries.overlap(codes)
 

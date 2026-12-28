@@ -1,10 +1,11 @@
 "use client";
 
-import { BriefcaseBusiness, Building2, FileText, LayoutDashboard, LogOut, Plane, Settings, SlidersHorizontal, UserRound } from "lucide-react";
+import { Bell, BriefcaseBusiness, Building2, FileText, LayoutDashboard, LogOut, Mail, Plane, Settings, SlidersHorizontal, Timer, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
-import { api, errorMessage } from "@/lib/api";
+import useSWR from "swr";
+import { api, errorMessage, fetcher, type NotificationPage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Brand } from "./brand";
 
@@ -16,11 +17,33 @@ const LINKS = [
   { href: "/profile", label: "My profile", icon: UserRound },
   { href: "/resumes", label: "Resumes", icon: FileText },
   { href: "/preferences", label: "Job preferences", icon: SlidersHorizontal },
+  { href: "/automation", label: "Automation", icon: Timer },
+  { href: "/emails", label: "Email notifications", icon: Mail },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 const item =
   "flex h-11 shrink-0 items-center gap-3 rounded-md px-3 text-sm font-semibold hover:bg-rail-active [&_svg]:size-[1.125rem]";
+
+function Notifications({ active, className }: { active: boolean; className?: string }) {
+  const { data } = useSWR<NotificationPage>("/notifications?limit=0", fetcher, { refreshInterval: 60_000 });
+  const unread = data?.unread ?? 0;
+  return (
+    <Link
+      href="/notifications"
+      aria-current={active ? "page" : undefined}
+      aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+      className={cn(item, "relative", active && "bg-rail-active text-white", className)}
+    >
+      <Bell />
+      {unread > 0 && (
+        <span className="absolute top-1 right-0 min-w-5 rounded-full bg-[#f0559f] px-1 text-center text-xs leading-5 text-[#1d0613]">
+          {unread > 99 ? "99+" : unread}
+        </span>
+      )}
+    </Link>
+  );
+}
 
 export function Nav({ email }: { email: string }) {
   const path = usePathname();
@@ -36,9 +59,12 @@ export function Nav({ email }: { email: string }) {
     <header className="flex min-w-0 flex-col bg-rail text-rail-foreground lg:sticky lg:top-0 lg:h-dvh lg:p-4">
       <div className="flex items-center justify-between px-4 pt-3 lg:px-3 lg:pt-2 lg:pb-6">
         <Brand />
-        <button type="button" onClick={logout} className={cn(item, "lg:hidden")} aria-label="Log out">
-          <LogOut />
-        </button>
+        <div className="flex">
+          <Notifications active={path === "/notifications"} className="lg:-mr-3" />
+          <button type="button" onClick={logout} className={cn(item, "lg:hidden")} aria-label="Log out">
+            <LogOut />
+          </button>
+        </div>
       </div>
       <nav aria-label="Main" className="flex gap-1 overflow-x-auto p-2 lg:flex-col lg:p-0">
         {LINKS.map(({ href, label, icon: Icon }) => {

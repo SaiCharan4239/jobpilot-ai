@@ -31,6 +31,7 @@ os.environ.update(
     ANTHROPIC_API_KEY="",
     EMBEDDINGS_ENABLED="false",
     SPONSOR_REGISTERS_ENABLED="false",
+    TASKS_EAGER="true",
 )
 
 from alembic import command  # noqa: E402

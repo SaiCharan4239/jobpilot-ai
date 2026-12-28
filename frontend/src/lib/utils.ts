@@ -12,6 +12,18 @@ export function formatDate(iso: string, withTime = false) {
   }).format(new Date(iso));
 }
 
+/** Date and time in the time zone that the user chose, which may not be the browser's. */
+export function formatIn(iso: string, timeZone: string | null) {
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: timeZone ?? "UTC",
+  }).format(new Date(iso));
+}
+
 export function formatSize(bytes: number) {
   return bytes < 1024 * 1024
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`

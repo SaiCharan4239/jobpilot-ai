@@ -25,6 +25,7 @@ from app.services import audit
 from app.services.discovery.jobs import get_job
 from app.services.matching.analyze import Requirements, analyze, source_hash
 from app.services.matching.service import load_person
+from app.services.notifications import notify, settle
 from app.services.resume.service import get_resume
 from app.services.tailoring.analysis import text_of
 from app.services.tailoring.checks import new_words
@@ -63,6 +64,7 @@ def remove(db: Session, user_id: uuid.UUID, job_id: uuid.UUID) -> None:
     """Take a job off the shortlist. A resume that was made for it stays with the resumes."""
     get_job(db, user_id, job_id)
     if row := _find(db, user_id, job_id, lock=True):
+        settle(db, user_id, f"resume:{row.id}:")
         db.delete(row)
         db.commit()
 
@@ -94,6 +96,7 @@ def choose(
     now = datetime.now(UTC)
     row.choice, row.proposal, row.requested_at = choice, None, now
     row.revision += 1
+    settle(db, user_id, f"resume:{row.id}:")
     row.base_version_id = version.id
     if choice == "existing":
         row.status, row.resume_version_id, row.approved_at = "approved", version.id, now
@@ -137,6 +140,15 @@ def make_proposal(user_id: uuid.UUID, job_id: uuid.UUID, revision: int) -> None:
         if row := current(db, lock=True):
             row.status = "review" if proposal else "failed"
             row.proposal = proposal.model_dump(mode="json") if proposal else None
+            if proposal:
+                notify(
+                    db,
+                    user_id,
+                    "resume",
+                    f"resume:{row.id}:{revision}",
+                    f"Resume ready for your approval: {job.title}",
+                    f"/jobs/{job_id}/resume",
+                )
             db.commit()
 
 
@@ -212,6 +224,7 @@ def approve(db: Session, user_id: uuid.UUID, job_id: uuid.UUID, revision: int) -
     db.flush()
     row.status, row.resume_version_id = "approved", version.id
     row.approved_at = datetime.now(UTC)
+    settle(db, user_id, f"resume:{row.id}:")
     audit.record(db, "resume.approved", user_id, job_id=str(job_id), version_id=str(version.id))
     db.commit()
 

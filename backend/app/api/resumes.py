@@ -22,11 +22,12 @@ from app.schemas.resume import (
     ResumeVersionDetail,
     ResumeVersionOut,
 )
-from app.services.matching.service import refresh_matches
 from app.services.profile import apply_resume, compare_with_resume
 from app.services.resume import render, service
 from app.services.resume.extract import DOCX, PDF
 from app.services.storage import get_store
+from app.worker import tasks as work
+from app.worker.dispatch import dispatch
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
 
@@ -107,7 +108,7 @@ def upload(
 ) -> ResumeDetail:
     data = _read_upload(file, user.id)
     resume, version = service.create_resume(db, user.id, title, file.filename or "resume", data)
-    tasks.add_task(service.run_parse, version.id)
+    tasks.add_task(dispatch, work.read_resume, str(version.id))
     return _detail(resume)
 
 
@@ -133,7 +134,7 @@ def replace(
     """Upload a new file as the next version. The earlier original is kept."""
     data = _read_upload(file, user.id)
     resume, version = service.replace_file(db, user.id, resume_id, file.filename or "resume", data)
-    tasks.add_task(service.run_parse, version.id)
+    tasks.add_task(dispatch, work.read_resume, str(version.id))
     return _detail(resume)
 
 
@@ -144,7 +145,7 @@ def read_again(
     """Read the stored file once more as a new version, and keep the edits made here."""
     enforce("upload", str(user.id), 20, 3600)
     resume, version = service.read_again(db, user.id, resume_id)
-    tasks.add_task(service.run_parse, version.id)
+    tasks.add_task(dispatch, work.read_resume, str(version.id))
     return _detail(resume)
 
 
@@ -172,7 +173,7 @@ def parse_again(
     """Retry reading a file that failed or got stuck."""
     enforce("upload", str(user.id), 20, 3600)
     version = service.request_parse(db, user.id, resume_id, version_no)
-    tasks.add_task(service.run_parse, version.id)
+    tasks.add_task(dispatch, work.read_resume, str(version.id))
     return _version(version)
 
 
@@ -196,7 +197,7 @@ def apply_to_profile(
 ) -> ProfileOut:
     version = service.get_version(db, user.id, resume_id, version_no)
     profile = apply_resume(db, user.id, _content(version), body.profile_version, body.changes)
-    tasks.add_task(refresh_matches, user.id)
+    tasks.add_task(dispatch, work.score_jobs, str(user.id))
     return profile
 
 

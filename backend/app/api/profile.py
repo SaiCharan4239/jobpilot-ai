@@ -11,7 +11,8 @@ from app.schemas.profile import (
     ProfileVersionOut,
 )
 from app.services import profile as service
-from app.services.matching.service import refresh_matches
+from app.worker import tasks as work
+from app.worker.dispatch import dispatch
 
 router = APIRouter(prefix="/profile", tags=["profile"])
 
@@ -30,7 +31,7 @@ def update(body: ProfileUpdate, user: CurrentUser, db: Db, tasks: BackgroundTask
     """Replace the sections present in the body. Saves a new version if anything changed."""
     saved = service.update_profile(db, user.id, body)
     if saved.version_no != body.base_version:
-        tasks.add_task(refresh_matches, user.id)
+        tasks.add_task(dispatch, work.score_jobs, str(user.id))
     return saved
 
 
@@ -65,5 +66,5 @@ def restore(
     version_no: int, body: Restore, user: CurrentUser, db: Db, tasks: BackgroundTasks
 ) -> ProfileOut:
     saved = service.restore_version(db, user.id, version_no, body.base_version)
-    tasks.add_task(refresh_matches, user.id)
+    tasks.add_task(dispatch, work.score_jobs, str(user.id))
     return saved

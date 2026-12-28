@@ -27,7 +27,12 @@ export default defineConfig({
     { command: "node e2e/fake-ats.mjs", url: "http://localhost:8200/health" },
     {
       // A database of its own, recreated on every run.
-      command: "uv run python -m scripts.reset_e2e_db && uv run uvicorn app.main:app --port 8100 --no-proxy-headers",
+      // With the real background service: a worker, and the scheduler that wakes it every minute.
+      command: [
+        "uv run python -m scripts.reset_e2e_db",
+        `(uv run celery -A app.worker.main worker --beat --pool threads --concurrency 6 -s ${join(dir, "beat")} & ` +
+          "uv run uvicorn app.main:app --port 8100 --no-proxy-headers)",
+      ].join(" && "),
       cwd: "../backend",
       url: "http://localhost:8100/api/health",
       env: {

@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     s3_region: str | None = None
     # Credentials come from the standard AWS_* variables or an instance role.
 
-    email_provider: Literal["smtp", "resend", "file"] = "file"
+    email_provider: Literal["smtp", "resend", "ses", "sendgrid", "file"] = "file"
     email_from: str = "JobPilot AI <no-reply@localhost>"
     email_outbox_path: str = "./var/outbox"
     smtp_host: str | None = None
@@ -44,9 +44,18 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_starttls: bool = True
     resend_api_key: SecretStr | None = None
+    # Signing secret of the Resend webhook. With it, delivered and bounced emails are recorded.
+    resend_webhook_secret: SecretStr | None = None
+    sendgrid_api_key: SecretStr | None = None
+    ses_region: str | None = None  # credentials come from the standard AWS_* variables
+    # Send over SMTP when the chosen provider refuses or cannot be reached.
+    email_smtp_fallback: bool = False
 
     anthropic_api_key: SecretStr | None = None
     anthropic_model: str = "claude-opus-5-6"
+
+    # Run background work at once in the same process, without a worker. For tests.
+    tasks_eager: bool = False
 
     # Test only: replace a job platform's API address, as JSON: {"ashby": "http://localhost:9"}
     ats_api_overrides: dict[str, str] = {}
@@ -89,15 +98,19 @@ class Settings(BaseSettings):
     def _check_consistency(self) -> "Settings":
         if self.storage_backend == "s3" and not self.s3_bucket:
             raise ValueError("S3_BUCKET is required when STORAGE_BACKEND=s3")
-        if self.email_provider == "smtp" and not self.smtp_host:
-            raise ValueError("SMTP_HOST is required when EMAIL_PROVIDER=smtp")
+        if (self.email_provider == "smtp" or self.email_smtp_fallback) and not self.smtp_host:
+            raise ValueError("SMTP_HOST is required to send over SMTP")
         if self.email_provider == "resend" and not self.resend_api_key:
             raise ValueError("RESEND_API_KEY is required when EMAIL_PROVIDER=resend")
+        if self.email_provider == "sendgrid" and not self.sendgrid_api_key:
+            raise ValueError("SENDGRID_API_KEY is required when EMAIL_PROVIDER=sendgrid")
+        if self.email_provider == "ses" and not self.ses_region:
+            raise ValueError("SES_REGION is required when EMAIL_PROVIDER=ses")
         if self.ats_api_overrides and self.environment != "test":
             raise ValueError("ATS_API_OVERRIDES is for tests only")
         if self.environment == "production":
             if self.email_provider == "file":
-                raise ValueError("EMAIL_PROVIDER=file writes to disk only; use smtp or resend")
+                raise ValueError("EMAIL_PROVIDER=file writes to disk only; choose a real one")
             if not self.frontend_url.startswith("https://"):
                 raise ValueError("FRONTEND_URL must use https in production")
             if self.trusted_proxy_hops < 1:

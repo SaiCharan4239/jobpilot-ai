@@ -261,7 +261,9 @@ def test_an_interrupted_run_does_not_block_the_next(client, ats):
     r = client.post("/api/discovery-runs")
     assert len(client.get("/api/discovery-runs").json()) == 1
     with SessionLocal() as db:
-        db.execute(update(DiscoveryRun).values(created_at=datetime.now(UTC) - timedelta(hours=1)))
+        db.execute(
+            update(DiscoveryRun).values(attempt_started_at=datetime.now(UTC) - timedelta(hours=1))
+        )
         db.commit()
     assert client.post("/api/discovery-runs").json()["id"] != r.json()["id"]
     assert [x["status"] for x in client.get("/api/discovery-runs").json()] == ["done", "failed"]
