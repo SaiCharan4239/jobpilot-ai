@@ -7,15 +7,16 @@ from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.errors import not_found
-from app.models import Job, JobEvent, UserCompany, UserPreferences
+from app.models import Job, JobEvent, JobMatch, UserCompany, UserPreferences, UserProfile
 from app.schemas.discovery import JobFilters
 from app.services.discovery.describe import role_words, title_key
 
 
 def _visible(user_id: uuid.UUID) -> Select:
     return (
-        select(Job, UserCompany)
+        select(Job, UserCompany, JobMatch)
         .join(UserCompany, UserCompany.company_id == Job.company_id)
+        .outerjoin(JobMatch, and_(JobMatch.job_id == Job.id, JobMatch.user_id == user_id))
         .where(UserCompany.user_id == user_id)
     )
 
@@ -85,6 +86,12 @@ def _conditions(db: Session, user_id: uuid.UUID, f: JobFilters) -> list[ColumnEl
         out.append(Job.level.in_(f.level))
     if f.with_salary:
         out.append(or_(Job.salary_min.is_not(None), Job.salary_max.is_not(None)))
+    if f.min_score is not None:
+        out.append(JobMatch.score >= f.min_score)
+    if f.eligibility:
+        out.append(JobMatch.eligibility.in_(f.eligibility))
+    if f.sponsorship:
+        out.append(JobMatch.sponsorship.in_(f.sponsorship))
     if f.posted_within_days:
         since = datetime.now(UTC) - timedelta(days=f.posted_within_days)
         out.append(func.coalesce(Job.posted_at, Job.first_seen_at) >= since)
@@ -93,11 +100,18 @@ def _conditions(db: Session, user_id: uuid.UUID, f: JobFilters) -> list[ColumnEl
 
 def search(
     db: Session, user_id: uuid.UUID, f: JobFilters
-) -> tuple[list[tuple[Job, UserCompany]], int]:
+) -> tuple[list[tuple[Job, UserCompany, JobMatch | None]], int]:
     query = _visible(user_id).where(*_conditions(db, user_id, f))
-    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    ids = query.with_only_columns(Job.id).subquery()
+    total = db.scalar(select(func.count()).select_from(ids)) or 0
     date = func.coalesce(Job.posted_at, Job.first_seen_at)
     order = {
+        "match": [
+            # Jobs that are not open to the person come last, whatever their score.
+            (JobMatch.eligibility == "not_eligible").asc().nulls_first(),
+            JobMatch.score.desc().nulls_last(),
+            date.desc(),
+        ],
         "newest": [date.desc()],
         "company": [func.lower(UserCompany.name), date.desc()],
         "title": [Job.title_key],
@@ -127,8 +141,10 @@ def summary(db: Session, user_id: uuid.UUID) -> dict[str, int]:
 
     def count(*extra: ColumnElement[bool], filters: JobFilters = base) -> int:
         query = _visible(user_id).where(*_conditions(db, user_id, filters), *extra)
-        return db.scalar(select(func.count()).select_from(query.subquery())) or 0
+        ids = query.with_only_columns(Job.id).subquery()
+        return db.scalar(select(func.count()).select_from(ids)) or 0
 
+    version = db.scalar(select(UserProfile.version_no).where(UserProfile.user_id == user_id))
     preferred = base.model_copy(update={"preferred": True})
     return {
         "open_jobs": count(),
@@ -136,6 +152,10 @@ def summary(db: Session, user_id: uuid.UUID) -> dict[str, int]:
         "matching_this_week": count(
             func.coalesce(Job.posted_at, Job.first_seen_at) >= week, filters=preferred
         ),
+        "strong_matches": count(JobMatch.score >= 70, JobMatch.eligibility != "not_eligible"),
+        "confirmed_sponsorship": count(JobMatch.sponsorship == "confirmed"),
+        "likely_sponsorship": count(JobMatch.sponsorship == "likely"),
+        "unscored": count(func.coalesce(JobMatch.profile_version_no, 0) != version),
     }
 
 

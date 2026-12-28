@@ -60,6 +60,23 @@ EmploymentType = Literal["full_time", "part_time", "contract", "temporary", "int
 WorkMode = Literal["remote", "hybrid", "onsite"]
 
 
+class MatchWeights(Strict):
+    """Share of each criterion in the match score, in percent."""
+
+    skills: int = Field(default=30, ge=0, le=100)
+    experience: int = Field(default=25, ge=0, le=100)
+    education: int = Field(default=10, ge=0, le=100)
+    role: int = Field(default=15, ge=0, le=100)
+    location: int = Field(default=10, ge=0, le=100)
+    seniority: int = Field(default=10, ge=0, le=100)
+
+    @model_validator(mode="after")
+    def _adds_up(self) -> "MatchWeights":
+        if sum(self.model_dump().values()) != 100:
+            raise ValueError("The weights must add up to 100")
+        return self
+
+
 class Preferences(Strict):
     target_companies: Tags = Field(default_factory=list, max_length=200)
     target_roles: Tags = Field(default_factory=list, max_length=50)
@@ -73,6 +90,7 @@ class Preferences(Strict):
     salary_currency: OptCurrency = None
     salary_period: Literal["year", "month", "day", "hour"] = "year"
     open_to_relocation: bool | None = None
+    match_weights: MatchWeights | None = None
     search_paused: bool = False
 
     @model_validator(mode="after")

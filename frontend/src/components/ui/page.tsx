@@ -47,9 +47,12 @@ export function Section({
 
 export function Badge({
   tone = "neutral",
+  outlined,
   children,
 }: {
   tone?: "neutral" | "good" | "bad" | "primary";
+  /** For use on a tinted surface. */
+  outlined?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -60,6 +63,7 @@ export function Badge({
         tone === "good" && "bg-success/12 text-success",
         tone === "bad" && "bg-destructive/12 text-destructive",
         tone === "primary" && "bg-primary/12 text-primary",
+        outlined && "border border-current/30 bg-background",
       )}
     >
       {children}

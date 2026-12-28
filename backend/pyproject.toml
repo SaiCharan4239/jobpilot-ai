@@ -1,6 +1,6 @@
 [project]
 name = "jobpilot-backend"
-version = "0.2.0"
+version = "0.3.0"
 description = "JobPilot AI API"
 requires-python = ">=3.12"
 dependencies = [
@@ -25,6 +25,10 @@ dependencies = [
   "anthropic>=2.0",
   "beautifulsoup4>=4.15.0",
   "geonamescache>=3.0.2",
+  "onnxruntime>=1.32.0",
+  "tokenizers>=0.22,<1",
+  "numpy>=2.5.5",
+  "pgvector>=0.5.1",
 ]
 
 [dependency-groups]

@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -57,6 +57,32 @@ class SourceOut(Strict):
     last_error: str | None
 
 
+Eligibility = Literal["eligible", "needs_sponsorship", "needs_verification", "not_eligible"]
+Sponsorship = Literal["confirmed", "likely", "unverified", "unavailable"]
+
+
+class EvidenceOut(Strict):
+    scope: Literal["job", "company"]
+    country: str | None
+    signal: Literal[
+        "offers",
+        "may_offer",
+        "refuses",
+        "requires_authorization",
+        "requires_citizenship",
+        "requires_clearance",
+        "relocation",
+        "registered_sponsor",
+        "similar_name",
+    ]
+    quote: str
+    source_name: str
+    source_url: str
+    source_date: date | None
+    verified_at: datetime
+    confidence: Literal["high", "medium", "low"]
+
+
 class CompanyOut(Strict):
     id: uuid.UUID
     name: str
@@ -70,6 +96,7 @@ class CompanyOut(Strict):
     candidates: list[Candidate]
     sources: list[SourceOut]
     open_jobs: int
+    evidence: list[EvidenceOut]
     created_at: datetime
 
 
@@ -90,8 +117,11 @@ class JobFilters(Strict):
     level: list[ExperienceLevel] = Field(default_factory=list)
     with_salary: bool = Field(default=False, description="Only jobs that state a salary")
     posted_within_days: int | None = Field(default=None, ge=1, le=365)
+    min_score: int | None = Field(default=None, ge=0, le=100)
+    eligibility: list[Eligibility] = Field(default_factory=list)
+    sponsorship: list[Sponsorship] = Field(default_factory=list)
     status: Literal["open", "closed"] = "open"
-    sort: Literal["newest", "company", "title"] = "newest"
+    sort: Literal["match", "newest", "company", "title"] = "match"
     page: int = Field(default=1, ge=1, le=10_000)
     page_size: int = Field(default=25, ge=1, le=100)
 
@@ -115,6 +145,9 @@ class JobOut(Strict):
     first_seen_at: datetime
     closed_at: datetime | None
     url: str
+    score: int | None
+    eligibility: Eligibility | None
+    sponsorship: Sponsorship | None
 
 
 class JobPage(Strict):
@@ -130,6 +163,52 @@ class JobEventOut(Strict):
     fields: list[str]
 
 
+class MatchPart(Strict):
+    criterion: Literal["skills", "experience", "education", "role", "location", "seniority"]
+    weight: int
+    score: int | None
+    text: str
+
+
+class CountrySponsorship(Strict):
+    country: str | None
+    sponsorship: Sponsorship
+    reason: str
+    authorized: bool
+
+
+class MatchOut(Strict):
+    job_match_score: int | None
+    known_weight: int
+    category: Literal[
+        "excellent", "strong", "moderate", "low", "not_eligible", "needs_verification"
+    ]
+    parts: list[MatchPart]
+    skills_matched: list[str]
+    missing_skills: list[str]
+    eligibility_status: Eligibility
+    reasoning: str
+    visa_status: Sponsorship
+    countries: list[CountrySponsorship]
+    recommendation: str
+    profile_version_no: int
+    outdated: bool
+    analyzed_by: Literal["rules", "claude"]
+
+
+class ReviewMatch(Strict):
+    requirement: str
+    evidence: str
+
+
+class ReviewOut(Strict):
+    summary: str
+    matches: list[ReviewMatch]
+    gaps: list[str]
+    questions: list[str]
+    outdated: bool
+
+
 class JobDetail(JobOut):
     apply_url: str
     platform: str
@@ -140,12 +219,35 @@ class JobDetail(JobOut):
     education: str | None
     last_verified_at: datetime
     history: list[JobEventOut]
+    match: MatchOut | None
+    evidence: list[EvidenceOut]
+    review: ReviewOut | None
+    review_status: Literal["pending", "done", "failed"] | None
+    review_available: bool
 
 
 class JobSummary(Strict):
     open_jobs: int
     matching: int
     matching_this_week: int
+    strong_matches: int
+    confirmed_sponsorship: int
+    likely_sponsorship: int
+    unscored: int = Field(description="Open jobs not yet compared with the current profile")
+
+
+class RegisterOut(Strict):
+    country: str
+    name: str
+    url: str
+    published_on: date | None
+    entries: int
+    last_error: str | None
+
+
+class VisaOverview(Strict):
+    counts: dict[Sponsorship, int]
+    registers: list[RegisterOut]
 
 
 class RunCompany(Strict):

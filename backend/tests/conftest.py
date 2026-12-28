@@ -29,6 +29,8 @@ os.environ.update(
     EMAIL_PROVIDER="file",
     EMAIL_OUTBOX_PATH=f"{_tmp}/outbox",
     ANTHROPIC_API_KEY="",
+    EMBEDDINGS_ENABLED="false",
+    SPONSOR_REGISTERS_ENABLED="false",
 )
 
 from alembic import command  # noqa: E402
@@ -58,7 +60,7 @@ def _database():
 def _clean():
     yield
     with SessionLocal() as db:
-        db.execute(text("TRUNCATE users, audit_logs, companies CASCADE"))
+        db.execute(text("TRUNCATE users, audit_logs, companies, sponsor_registers CASCADE"))
         db.commit()
     get_redis().flushdb()
     shutil.rmtree(f"{_tmp}/storage", ignore_errors=True)
@@ -115,4 +117,5 @@ def _no_network(monkeypatch):
     def refuse(*_args, **_kwargs):
         raise AssertionError("Tests must not use the network")
 
+    monkeypatch.setattr("httpx.stream", refuse)
     monkeypatch.setattr("app.connectors.http._transport", httpx.MockTransport(refuse))

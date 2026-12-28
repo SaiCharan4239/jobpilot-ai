@@ -104,3 +104,48 @@ test("new and closed jobs show up after a check", async ({ page }) => {
   await page.goto("/jobs");
   await expect(page.getByText("No open jobs were found")).toBeVisible();
 });
+
+test("scores explain themselves, and restrictions stay visible", async ({ page }) => {
+  const board = `lumen-${Math.random().toString(36).slice(2, 8)}`;
+  const needs = "<h2>Requirements</h2><ul><li>3 years of experience with Python and SQL</li><li>Kafka</li></ul>";
+  await setBoard(page, board, [
+    job("1", "Backend Engineer", { descriptionHtml: `${needs}<p>We offer visa sponsorship.</p>` }),
+    job("2", "Senior Backend Engineer", { descriptionHtml: `${needs}<p>We are unable to sponsor visas for this role.</p>` }),
+  ]);
+  await signUp(page, uniqueEmail("ines"));
+  await page.request.patch("/api/profile", {
+    headers: { origin: "http://localhost:3100" },
+    data: {
+      base_version: 1,
+      personal: { headline: "Backend Engineer", total_experience_years: 5 },
+      skills: { technical: ["Python", "SQL"], functional: [] },
+      work_authorization: { country_of_residence: "BR", authorized_countries: ["BR"], requires_sponsorship: "yes" },
+      preferences: { target_roles: ["Backend Engineer"], target_countries: ["DE"] },
+    },
+  });
+  await page.goto("/companies");
+  await page.getByRole("button", { name: "Add companies" }).click();
+  await page.getByLabel("One company per line").fill(`Lumen, https://jobs.ashbyhq.com/${board}`);
+  await page.getByRole("button", { name: "Add company" }).click();
+  await expect(page.getByRole("link", { name: "2 open jobs" })).toBeVisible();
+
+  await page.goto("/visa");
+  await expect(page.getByRole("button", { name: "1 Confirmed" })).toBeVisible();
+  await page.getByRole("button", { name: "1 Not available" }).click();
+  await page.getByRole("link", { name: /Senior Backend Engineer/ }).click();
+  await expect(page.getByRole("heading", { name: "This job is not open to you" })).toBeVisible();
+  await expect(page.getByText("“We are unable to sponsor visas for this role.”")).toBeVisible();
+  await expect(page.getByText("2 of 3 skills asked for")).toBeVisible();
+
+  await page.goto("/jobs");
+  await page.getByLabel("Can I apply?").selectOption("needs_sponsorship");
+  await expect(page.getByRole("status").filter({ hasText: "1 job" })).toBeVisible();
+  await expect(page.getByText("Sponsorship confirmed")).toBeVisible();
+
+  await page.goto("/preferences");
+  await page.getByLabel("Skills", { exact: true }).fill("55");
+  await expect(page.getByText("Total: 125. It has to be 100.")).toBeVisible();
+  await page.getByLabel("Experience", { exact: true }).fill("0");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Changes saved")).toBeVisible();
+});

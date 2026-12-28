@@ -42,6 +42,8 @@ export default defineConfig({
         EMAIL_PROVIDER: "file",
         EMAIL_OUTBOX_PATH: join(dir, "outbox"),
         ANTHROPIC_API_KEY: "",
+        EMBEDDINGS_ENABLED: "false",
+        SPONSOR_REGISTERS_ENABLED: "false",
         ATS_API_OVERRIDES: JSON.stringify(
           Object.fromEntries(
             ["ashby", "greenhouse", "lever", "lever_eu", "smartrecruiters"].map((id) => [id, "http://localhost:8200"]),

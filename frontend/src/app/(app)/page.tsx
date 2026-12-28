@@ -118,6 +118,22 @@ export default function DashboardPage() {
               </dd>
             </div>
             <div>
+              <dt>Strong matches</dt>
+              <dd className="font-semibold tabular-nums">
+                <Link href="/jobs?min_score=70" className="underline underline-offset-4 hover:text-primary">
+                  {jobs.data.strong_matches.toLocaleString()}
+                </Link>
+              </dd>
+            </div>
+            <div>
+              <dt>Visa sponsorship</dt>
+              <dd className="font-semibold tabular-nums">
+                <Link href="/visa" className="underline underline-offset-4 hover:text-primary">
+                  {jobs.data.confirmed_sponsorship.toLocaleString()} confirmed, {jobs.data.likely_sponsorship.toLocaleString()} likely
+                </Link>
+              </dd>
+            </div>
+            <div>
               <dt>Resumes</dt>
               <dd className="font-semibold tabular-nums">{resumes.data.length}</dd>
             </div>

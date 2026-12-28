@@ -9,8 +9,10 @@ Browser ── Next.js (port 3000) ── /api/* ──> FastAPI (port 8000) ─
                                                    ├── Redis (rate limits)
                                                    ├── File storage (disk or S3)
                                                    ├── Email (SMTP or Resend)
-                                                   ├── Claude API (resume reading)
-                                                   └── Public job boards (Greenhouse, Lever, ...)
+                                                   ├── Claude API (resumes, job requirements, reviews)
+                                                   ├── Public job boards (Greenhouse, Lever, ...)
+                                                   ├── Government sponsor registers (GB, NL)
+                                                   └── Embedding model (runs in the API process)
 planned: Celery workers and Beat ── PostgreSQL, Redis, job boards, Playwright
 ```
 
@@ -24,18 +26,19 @@ backend/
   app/core/        settings, database, encryption, passwords, rate limits
   app/models/      SQLAlchemy tables
   app/schemas/     Pydantic input and output
+  app/ai/          the one way to call Claude, and local embeddings
   app/connectors/  one class per job platform, and the guarded HTTP client
-  app/services/    business logic: auth, profile, resume/, discovery/, email/, storage, account
+  app/services/    business logic: auth, profile, resume/, discovery/, matching/, visa/, email/, storage, account
   app/api/         HTTP routes, kept thin
   alembic/         migrations
   tests/           run against real PostgreSQL and Redis
 frontend/
   src/app/(auth)/  sign-up, login, verification, password reset
-  src/app/(app)/   dashboard, jobs, companies, profile, resumes, preferences, settings
+  src/app/(app)/   dashboard, jobs, visa, companies, profile, resumes, preferences, settings
   src/components/  shared editors; ui/ holds shadcn-style primitives on Radix
   src/lib/         API client; schema.ts is generated from docs/openapi.json
   e2e/             Playwright tests
-planned: backend/app/ai (matching, tailoring), app/worker (Celery), app/agent
+planned: app/worker (Celery), app/agent
 ```
 
 ## Decisions
@@ -66,8 +69,8 @@ titles, dates, skills and qualifications that do not occur in it are removed and
 Without a key, or if Claude is unavailable, the rule-based reader runs and the result says so.
 
 **Untrusted text.** Resume text is passed to Claude as data, in a request without tools. Combined with
-the grounding check, instructions hidden in a file cannot add content or trigger actions. Job pages
-(**planned**) get the same treatment, and submission approval will be enforced in the backend, not by
+the grounding check, instructions hidden in a file cannot add content or trigger actions. Job postings
+get the same treatment, and submission approval will be enforced in the backend, not by
 a prompt.
 
 **Isolation.** Every query is filtered by the owner. A record that belongs to someone else returns
@@ -87,6 +90,22 @@ repeats. Each board has a lock and a minimum interval, so many followers cause o
 
 **Unknown stays unknown.** Country, level, salary and requirements are stored only when the posting
 states them, and a preference never hides a job for something it does not state.
+
+**The score is computed, not asked for.** `matching/score.py` rates six criteria from 0 to 100 and takes
+the weighted average of those that are known. With less than 45% of the weight known there is no score.
+Claude can read requirements, but never sets a score or decides eligibility.
+
+**Eligibility is separate from the score.** A posting that refuses sponsorship, or asks for a citizenship
+the user does not have, is "not eligible" however high it scores, and the recommendation says so.
+
+**Sponsorship is judged per job and country, from quotes.** "Confirmed" needs a statement in the posting
+itself. A register entry makes it "likely" at most, because a registered employer does not sponsor every
+job. Statements in the posting outrank the register. Every piece of evidence keeps its quote, source
+address, date and confidence.
+
+**Little is sent to Claude.** For a review, it gets experience, education, skills and projects, without
+name, contact details, nationality or visa situation. Quotes from the profile that do not occur in it are
+dropped. Embeddings are computed on the server; the model file is checked against a fixed SHA-256.
 
 **Outbound requests.** Careers pages can be any address, so the client allows only https on public
 hosts, connects to the address it checked, checks every redirect again, honours robots.txt, and limits
@@ -126,18 +145,24 @@ Built in Phase 2:
 | `job_events` | changed, closed and reopened, with old values |
 | `discovery_runs` | one search of one user, with the result per company |
 
+Built in Phase 3:
+
+| Table | Key columns and rules |
+|---|---|
+| `job_analyses` | shared, one per job; requirements and pgvector embeddings; redone when the posting changes |
+| `job_matches` | one per user and job; score, eligibility and sponsorship in plain columns for filtering, encrypted explanation and review |
+| `visa_evidence` | belongs to a company, and optionally to one job, which keeps the two levels apart |
+| `sponsor_registers`, `registered_sponsors` | the latest copy of each register, with publication date |
+
 Primary keys are UUIDs. All other user-owned rows are deleted with the user by foreign keys.
 
 **Planned**, one migration per phase:
 
 | Phase | Tables | Main relationships |
 |---|---|---|
-| 3 | `job_matches`, `visa_evidence` | matches are unique per (`user_id`, `job_id`, `profile_version_id`); evidence belongs to a company, and optionally to one job, which keeps the two levels apart |
 | 5 | `schedules`, `notifications`, `email_preferences`, `email_templates`, `email_schedules`, `email_delivery_logs` | delivery logs have a unique idempotency key |
 | 6 | `applications`, `application_answers`, `approvals` | applications reference job, profile version and resume version; an approval stores a hash of exactly what was approved |
 | 7 | `application_events` | append-only status history |
-
-pgvector is included in the Docker image; its columns arrive with matching in Phase 3.
 
 ## API
 
@@ -149,21 +174,22 @@ Routes, all under `/api` (details in `docs/openapi.json`):
 | Profile | `GET` and `PATCH /profile`; `GET /profile/versions`, `/profile/versions/{n}`; `POST /profile/versions/{n}/restore` |
 | Resumes | `GET` and `POST /resumes`; `GET`, `PATCH` and `DELETE /resumes/{id}`; `POST /resumes/{id}/file`; `PUT /resumes/{id}/content`; `GET /resumes/{id}/versions/{n}`; `POST .../parse`, `.../apply-to-profile`; `GET .../download?format=original\|pdf\|docx` |
 | Companies | `GET` and `POST /companies`; `PATCH` and `DELETE /companies/{id}`; `POST .../retry`, `.../choose` |
-| Jobs | `GET /jobs`, `/jobs/{id}`, `/jobs/summary`, `/jobs/countries` |
+| Jobs | `GET /jobs`, `/jobs/{id}`, `/jobs/summary`, `/jobs/countries`; `POST /jobs/score`, `/jobs/{id}/review` |
+| Visa | `GET /visa` |
 | Discovery | `GET` and `POST /discovery-runs` |
 | Account | `GET /account/export`; `POST /account/delete` |
 
-**Planned** areas: `/matches`, `/schedules`, `/notifications`,
+**Planned** areas: `/schedules`, `/notifications`,
 `/email-preferences`, `/applications`, `/answers`, `/approvals`, `/analytics`.
 
 ## External services
 
 | Service | Needed for | Credentials | Status |
 |---|---|---|---|
-| Claude API | Resume reading, and later matching and writing | `ANTHROPIC_API_KEY` | Built, optional |
+| Claude API | Resumes, job requirements and reviews, and later writing | `ANTHROPIC_API_KEY` | Built, optional |
 | SMTP, including SES and SendGrid | Email | `SMTP_*` | Built |
 | Resend | Email | `RESEND_API_KEY` | Built |
 | S3 or compatible | Files | `S3_*`, `AWS_*` | Built, optional |
 | Greenhouse, Lever, Ashby, SmartRecruiters job boards | Discovery | None, public APIs | Built |
-| Embedding model | Semantic matching, Phase 3 | To be chosen | Planned |
-| Government sponsor registers | Visa evidence, Phase 3 | None expected | Planned |
+| Embedding model | Semantic matching | None; all-MiniLM-L6-v2, downloaded once | Built |
+| Government sponsor registers | Visa evidence | None; gov.uk and ind.nl | Built |

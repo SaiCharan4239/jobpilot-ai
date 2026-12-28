@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 from moto import mock_aws
 
+from app.ai import claude
 from app.core.config import Settings, get_settings
 from app.services.resume import claude_parser, parser
 from app.services.resume.grounding import ground
@@ -61,7 +62,7 @@ def fake_claude(monkeypatch):
 
         messages = SimpleNamespace(parse=parse)
         fake = SimpleNamespace(beta=SimpleNamespace(messages=messages))
-        monkeypatch.setattr(claude_parser, "_client", lambda: fake)
+        monkeypatch.setattr(claude, "_client", lambda: fake)
         monkeypatch.setattr(
             parser,
             "get_settings",

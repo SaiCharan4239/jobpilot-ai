@@ -3,8 +3,10 @@
 import { SaveBar } from "@/components/save-bar";
 import { PickList, TagInput } from "@/components/tag-input";
 import { Check, Field, FieldErrorContext, Input, Select } from "@/components/ui/fields";
+import { Button } from "@/components/ui/button";
 import { LoadError, Loading, PageHeader, Section } from "@/components/ui/page";
 import { errorMessage, type Preferences } from "@/lib/api";
+import { CRITERIA, STANDARD_WEIGHTS } from "@/lib/match";
 import { COUNTRIES, CURRENCIES, EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, WORK_MODES } from "@/lib/reference";
 import { useProfileDraft } from "@/lib/use-profile";
 
@@ -33,6 +35,35 @@ function Choices<T extends string>({
         ))}
       </div>
     </fieldset>
+  );
+}
+
+function Weights({ value, onChange }: { value: Preferences["match_weights"]; onChange: (v: Preferences["match_weights"]) => void }) {
+  const weights = value ?? STANDARD_WEIGHTS;
+  const keys = Object.keys(STANDARD_WEIGHTS) as (keyof typeof STANDARD_WEIGHTS)[];
+  const total = keys.reduce((sum, key) => sum + weights[key], 0);
+  return (
+    <div className="grid gap-4">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+        {keys.map((key) => (
+          <Field key={key} label={CRITERIA[key]} path={`preferences.match_weights.${key}`}>
+            {(p) => (
+              <Input {...p} type="number" min={0} max={100} value={weights[key]} onChange={(e) => onChange({ ...weights, [key]: Math.round(Number(e.target.value)) })} />
+            )}
+          </Field>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-4 text-sm">
+        <p role="status" className={total === 100 ? "text-muted-foreground" : "font-semibold text-destructive"}>
+          {total === 100 ? "Total: 100" : `Total: ${total}. It has to be 100.`}
+        </p>
+        {value && (
+          <Button variant="outline" size="sm" onClick={() => onChange(null)}>
+            Use standard shares
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -128,6 +159,10 @@ export default function PreferencesPage() {
             </Field>
           </div>
         </div>
+      </Section>
+
+      <Section title="Match score" description="How much each criterion counts. The shares add up to 100.">
+        <Weights value={value.match_weights} onChange={(match_weights) => set({ match_weights })} />
       </Section>
 
       <Section title="Job search" description="Automatic search is not available yet. This choice is kept for when it is.">

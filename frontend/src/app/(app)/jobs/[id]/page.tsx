@@ -4,6 +4,7 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
+import { MatchPanel } from "@/components/match";
 import { Button } from "@/components/ui/button";
 import { Badge, LoadError, Loading, PageHeader } from "@/components/ui/page";
 import { errorMessage, fetcher, type JobDetail } from "@/lib/api";
@@ -16,7 +17,9 @@ const FIELDS: Record<string, string> = { salary_min: "salary", salary_max: "sala
 
 export default function JobPage() {
   const { id } = useParams<{ id: string }>();
-  const { data: job, error, mutate } = useSWR<JobDetail>(`/jobs/${id}`, fetcher);
+  const { data: job, error, mutate } = useSWR<JobDetail>(`/jobs/${id}`, fetcher, {
+    refreshInterval: (j) => (j?.review_status === "pending" || j?.match?.outdated ? 3000 : 0),
+  });
   if (error) return <LoadError message={errorMessage(error)} retry={() => void mutate()} />;
   if (!job) return <Loading />;
   const facts = jobFacts(job);
@@ -47,6 +50,7 @@ export default function JobPage() {
           ))}
         </div>
       )}
+      <MatchPanel job={job} refresh={() => void mutate()} />
       <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <article className="min-w-0 max-w-prose">
           {job.description ? (

@@ -20,6 +20,7 @@ from app.schemas.resume import (
     ResumeVersionDetail,
     ResumeVersionOut,
 )
+from app.services.matching.service import refresh_matches
 from app.services.profile import apply_resume
 from app.services.resume import render, service
 from app.services.resume.extract import DOCX, PDF
@@ -152,10 +153,17 @@ def parse_again(
 
 @router.post("/{resume_id}/versions/{version_no}/apply-to-profile")
 def apply_to_profile(
-    resume_id: uuid.UUID, version_no: int, body: ApplyToProfile, user: CurrentUser, db: Db
+    resume_id: uuid.UUID,
+    version_no: int,
+    body: ApplyToProfile,
+    user: CurrentUser,
+    db: Db,
+    tasks: BackgroundTasks,
 ) -> ProfileOut:
     version = service.get_version(db, user.id, resume_id, version_no)
-    return apply_resume(db, user.id, _content(version), list(body.sections))
+    profile = apply_resume(db, user.id, _content(version), list(body.sections))
+    tasks.add_task(refresh_matches, user.id)
+    return profile
 
 
 @router.get("/{resume_id}/versions/{version_no}/download", response_class=Response)

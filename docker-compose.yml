@@ -8,6 +8,7 @@ x-backend: &backend
     DATABASE_URL: postgresql+psycopg://jobpilot:jobpilot@postgres:5432/jobpilot
     REDIS_URL: redis://redis:6379/0
     STORAGE_LOCAL_PATH: /data/storage
+    EMBEDDING_MODEL_PATH: /data/models
   volumes:
     - files:/data
 

@@ -14,7 +14,7 @@ settings = get_settings()
 
 app = FastAPI(
     title=f"{settings.app_name} API",
-    version="0.2.0",
+    version="0.3.0",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
     redoc_url=None,
@@ -71,6 +71,6 @@ def health(db: Db) -> dict[str, str]:
 
 for module in (auth, profile, resumes, account):
     api.include_router(module.router)
-for router in (discovery.companies, discovery.jobs, discovery.runs):
+for router in (discovery.companies, discovery.jobs, discovery.runs, discovery.visa):
     api.include_router(router)
 app.include_router(api)

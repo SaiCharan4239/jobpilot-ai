@@ -1,13 +1,10 @@
 """Resume extraction with Claude, using structured output."""
 
-import json
-from functools import lru_cache
 from typing import Any
 
-import anthropic
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
-from app.core.config import get_settings
+from app.ai import claude
 
 SYSTEM = """You extract structured data from resumes for a job application tool.
 
@@ -78,41 +75,6 @@ class _Extraction(BaseModel):
     languages: list[str]
 
 
-class ClaudeParseError(Exception):
-    pass
-
-
-@lru_cache
-def _client() -> anthropic.Anthropic:
-    key = get_settings().anthropic_api_key
-    assert key  # callers check that it is configured
-    return anthropic.Anthropic(api_key=key.get_secret_value(), timeout=180)
-
-
 def parse(text: str, links: list[str]) -> dict[str, Any]:
-    try:
-        response = _client().beta.messages.parse(
-            model=get_settings().anthropic_model,
-            max_tokens=16000,
-            system=SYSTEM,
-            messages=[
-                {
-                    "role": "user",
-                    "content": json.dumps(
-                        {"resume_text": text, "embedded_links": links}, ensure_ascii=False
-                    ),
-                }
-            ],
-            output_config={"effort": "low"},  # transcription, not reasoning
-            output_format=_Extraction,
-            # If a safety classifier wrongly declines a resume, retry on another Claude model.
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-        )
-    except anthropic.APIError as exc:
-        raise ClaudeParseError(f"Claude API error: {type(exc).__name__}") from exc
-    except (ValidationError, ValueError) as exc:
-        raise ClaudeParseError("Claude returned output that does not match the schema") from exc
-    if response.stop_reason != "end_turn" or response.parsed_output is None:
-        raise ClaudeParseError(f"Claude stopped early: {response.stop_reason}")
-    return response.parsed_output.model_dump()
+    data = {"resume_text": text, "embedded_links": links}
+    return claude.structured(SYSTEM, data, _Extraction).model_dump()

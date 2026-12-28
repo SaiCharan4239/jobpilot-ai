@@ -3,6 +3,7 @@
 import uuid
 from typing import Any
 
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -136,7 +137,8 @@ def _save(
     if preferences is not None and preferences != current:
         changed.append("preferences")
         for field in PREFERENCE_FIELDS:
-            setattr(row, field, getattr(preferences, field))
+            value = getattr(preferences, field)
+            setattr(row, field, value.model_dump() if isinstance(value, BaseModel) else value)
         current = preferences
     if changed:
         profile.document = after

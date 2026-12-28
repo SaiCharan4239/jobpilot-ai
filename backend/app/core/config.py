@@ -53,6 +53,15 @@ class Settings(BaseSettings):
     # A job board checked more recently than this is not requested again.
     discovery_min_interval_minutes: int = 30
 
+    # Local embedding model, about 80 MB, downloaded once. No text leaves the server.
+    embeddings_enabled: bool = True
+    embedding_model_path: str = "./var/models"
+    # How many of a user's best jobs Claude reads in detail after scoring. 0 turns this off.
+    ai_jobs_per_scoring: int = 10
+    # Government sponsor registers are downloaded again after this many days.
+    sponsor_registers_enabled: bool = True
+    sponsor_register_max_age_days: int = 7
+
     resume_max_bytes: int = 5 * 1024 * 1024
     resume_max_pages: int = 20
     resumes_per_user: int = 25

@@ -3,10 +3,11 @@
 A multi-user assistant for job applications. The plan covers profile and resumes, job discovery,
 matching, visa research, tailored resumes, form filling with your approval, and tracking.
 
-**Status: Phases 1 and 2 of 9 are built.** You can create an account, upload resumes, maintain a
+**Status: Phases 1 to 3 of 9 are built.** You can create an account, upload resumes, maintain a
 versioned profile and job preferences, follow companies, and search their open jobs. Job boards on
-Greenhouse, Lever, Ashby and SmartRecruiters are read when you ask for it. Nothing scores or applies to
-jobs yet. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for what is done and what comes next, and
+Greenhouse, Lever, Ashby and SmartRecruiters are read when you ask for it. Each job gets a match score
+with an explanation, a separate answer to whether you may apply, and evidence about visa sponsorship.
+Nothing tailors resumes or applies to jobs yet. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for what is done and what comes next, and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how it works.
 
 ## Run it with Docker
@@ -21,12 +22,19 @@ docker compose up --build
 Open http://localhost:3000. The confirmation email arrives in the local test inbox at
 http://localhost:8025, not in a real one.
 
-Optional: set `ANTHROPIC_API_KEY` in `.env` so that Claude reads resumes. Without it, a simpler
-rule-based reader is used, which needs more correction by hand.
+Optional: set `ANTHROPIC_API_KEY` in `.env`. Claude then reads resumes, reads the requirements of your
+best matching jobs, and reviews a job when you ask for it. Without it, rules do the reading, which needs
+more correction by hand, and scores work without the reviews. Claude usage is billed to your key.
+
+The first time jobs are scored, the server downloads a language model (about 80 MB, runs locally, free)
+and the British and Dutch registers of visa sponsors. Without internet access to them, scoring still
+works, with less information.
 
 ## Run it without Docker
 
-You need Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 22, PostgreSQL 16 and Redis.
+You need Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 22, PostgreSQL 16 with
+[pgvector](https://github.com/pgvector/pgvector), and Redis. The migration runs `CREATE EXTENSION vector`,
+which may need a database administrator.
 
 ```sh
 # API, on port 8000
@@ -54,7 +62,7 @@ cd frontend && npm run typecheck && npm run lint && npm run test:e2e
 
 Backend tests create and drop the database `jobpilot_test`; browser tests use `jobpilot_e2e`. The
 database user needs `CREATEDB`. Browser tests need Chromium (`npx playwright install chromium`).
-Tests use a fictional resume and invented jobs, and never call the Claude API or a real job platform.
+Tests use a fictional resume and invented jobs, and never call the Claude API, a real job platform or a register.
 
 ## API
 

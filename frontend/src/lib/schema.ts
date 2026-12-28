@@ -604,6 +604,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/score": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Score
+         * @description Compare all open jobs with the profile again.
+         */
+        post: operations["score_api_jobs_score_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -615,6 +635,26 @@ export interface paths {
         get: operations["read_api_jobs__job_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review
+         * @description Ask Claude for a detailed comparison of this job with the profile.
+         */
+        post: operations["review_api_jobs__job_id__review_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -636,6 +676,26 @@ export interface paths {
          * @description Check every monitored company for new, changed and closed jobs.
          */
         post: operations["start_api_discovery_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/visa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Visa Overview
+         * @description Open jobs per sponsorship class, and the state of the official registers.
+         */
+        get: operations["visa_overview_api_visa_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -752,6 +812,8 @@ export interface components {
             sources: components["schemas"]["SourceOut"][];
             /** Open Jobs */
             open_jobs: number;
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceOut"][];
             /**
              * Created At
              * Format: date-time
@@ -785,6 +847,20 @@ export interface components {
             percent: number;
             /** Missing */
             missing: components["schemas"]["MissingItem"][];
+        };
+        /** CountrySponsorship */
+        CountrySponsorship: {
+            /** Country */
+            country: string | null;
+            /**
+             * Sponsorship
+             * @enum {string}
+             */
+            sponsorship: "confirmed" | "likely" | "unverified" | "unavailable";
+            /** Reason */
+            reason: string;
+            /** Authorized */
+            authorized: boolean;
         };
         /** Credentials */
         Credentials: {
@@ -827,6 +903,39 @@ export interface components {
             token: string;
             /** Password */
             password: string;
+        };
+        /** EvidenceOut */
+        EvidenceOut: {
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "job" | "company";
+            /** Country */
+            country: string | null;
+            /**
+             * Signal
+             * @enum {string}
+             */
+            signal: "offers" | "may_offer" | "refuses" | "requires_authorization" | "requires_citizenship" | "requires_clearance" | "relocation" | "registered_sponsor" | "similar_name";
+            /** Quote */
+            quote: string;
+            /** Source Name */
+            source_name: string;
+            /** Source Url */
+            source_url: string;
+            /** Source Date */
+            source_date: string | null;
+            /**
+             * Verified At
+             * Format: date-time
+             */
+            verified_at: string;
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "high" | "medium" | "low";
         };
         /** Experience */
         Experience: {
@@ -907,6 +1016,12 @@ export interface components {
             closed_at: string | null;
             /** Url */
             url: string;
+            /** Score */
+            score: number | null;
+            /** Eligibility */
+            eligibility: ("eligible" | "needs_sponsorship" | "needs_verification" | "not_eligible") | null;
+            /** Sponsorship */
+            sponsorship: ("confirmed" | "likely" | "unverified" | "unavailable") | null;
             /** Apply Url */
             apply_url: string;
             /** Platform */
@@ -928,6 +1043,14 @@ export interface components {
             last_verified_at: string;
             /** History */
             history: components["schemas"]["JobEventOut"][];
+            match: components["schemas"]["MatchOut"] | null;
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceOut"][];
+            review: components["schemas"]["ReviewOut"] | null;
+            /** Review Status */
+            review_status: ("pending" | "done" | "failed") | null;
+            /** Review Available */
+            review_available: boolean;
         };
         /** JobEventOut */
         JobEventOut: {
@@ -991,6 +1114,12 @@ export interface components {
             closed_at: string | null;
             /** Url */
             url: string;
+            /** Score */
+            score: number | null;
+            /** Eligibility */
+            eligibility: ("eligible" | "needs_sponsorship" | "needs_verification" | "not_eligible") | null;
+            /** Sponsorship */
+            sponsorship: ("confirmed" | "likely" | "unverified" | "unavailable") | null;
         };
         /** JobPage */
         JobPage: {
@@ -1011,6 +1140,110 @@ export interface components {
             matching: number;
             /** Matching This Week */
             matching_this_week: number;
+            /** Strong Matches */
+            strong_matches: number;
+            /** Confirmed Sponsorship */
+            confirmed_sponsorship: number;
+            /** Likely Sponsorship */
+            likely_sponsorship: number;
+            /**
+             * Unscored
+             * @description Open jobs not yet compared with the current profile
+             */
+            unscored: number;
+        };
+        /** MatchOut */
+        MatchOut: {
+            /** Job Match Score */
+            job_match_score: number | null;
+            /** Known Weight */
+            known_weight: number;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "excellent" | "strong" | "moderate" | "low" | "not_eligible" | "needs_verification";
+            /** Parts */
+            parts: components["schemas"]["MatchPart"][];
+            /** Skills Matched */
+            skills_matched: string[];
+            /** Missing Skills */
+            missing_skills: string[];
+            /**
+             * Eligibility Status
+             * @enum {string}
+             */
+            eligibility_status: "eligible" | "needs_sponsorship" | "needs_verification" | "not_eligible";
+            /** Reasoning */
+            reasoning: string;
+            /**
+             * Visa Status
+             * @enum {string}
+             */
+            visa_status: "confirmed" | "likely" | "unverified" | "unavailable";
+            /** Countries */
+            countries: components["schemas"]["CountrySponsorship"][];
+            /** Recommendation */
+            recommendation: string;
+            /** Profile Version No */
+            profile_version_no: number;
+            /** Outdated */
+            outdated: boolean;
+            /**
+             * Analyzed By
+             * @enum {string}
+             */
+            analyzed_by: "rules" | "claude";
+        };
+        /** MatchPart */
+        MatchPart: {
+            /**
+             * Criterion
+             * @enum {string}
+             */
+            criterion: "skills" | "experience" | "education" | "role" | "location" | "seniority";
+            /** Weight */
+            weight: number;
+            /** Score */
+            score: number | null;
+            /** Text */
+            text: string;
+        };
+        /**
+         * MatchWeights
+         * @description Share of each criterion in the match score, in percent.
+         */
+        MatchWeights: {
+            /**
+             * Skills
+             * @default 30
+             */
+            skills: number;
+            /**
+             * Experience
+             * @default 25
+             */
+            experience: number;
+            /**
+             * Education
+             * @default 10
+             */
+            education: number;
+            /**
+             * Role
+             * @default 15
+             */
+            role: number;
+            /**
+             * Location
+             * @default 10
+             */
+            location: number;
+            /**
+             * Seniority
+             * @default 10
+             */
+            seniority: number;
         };
         /** Message */
         Message: {
@@ -1101,6 +1334,7 @@ export interface components {
             salary_period: "year" | "month" | "day" | "hour";
             /** Open To Relocation */
             open_to_relocation?: boolean | null;
+            match_weights?: components["schemas"]["MatchWeights"] | null;
             /**
              * Search Paused
              * @default false
@@ -1137,6 +1371,7 @@ export interface components {
             salary_period: "year" | "month" | "day" | "hour";
             /** Open To Relocation */
             open_to_relocation?: boolean | null;
+            match_weights?: components["schemas"]["MatchWeights"] | null;
             /**
              * Search Paused
              * @default false
@@ -1230,6 +1465,21 @@ export interface components {
             technologies?: string[];
             /** Url */
             url?: string | null;
+        };
+        /** RegisterOut */
+        RegisterOut: {
+            /** Country */
+            country: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /** Published On */
+            published_on: string | null;
+            /** Entries */
+            entries: number;
+            /** Last Error */
+            last_error: string | null;
         };
         /** Registration */
         Registration: {
@@ -1409,6 +1659,26 @@ export interface components {
              */
             created_at: string;
         };
+        /** ReviewMatch */
+        ReviewMatch: {
+            /** Requirement */
+            requirement: string;
+            /** Evidence */
+            evidence: string;
+        };
+        /** ReviewOut */
+        ReviewOut: {
+            /** Summary */
+            summary: string;
+            /** Matches */
+            matches: components["schemas"]["ReviewMatch"][];
+            /** Gaps */
+            gaps: string[];
+            /** Questions */
+            questions: string[];
+            /** Outdated */
+            outdated: boolean;
+        };
         /** RunCompany */
         RunCompany: {
             /** Name */
@@ -1530,6 +1800,15 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VisaOverview */
+        VisaOverview: {
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Registers */
+            registers: components["schemas"]["RegisterOut"][];
         };
         /** WorkAuthorization */
         WorkAuthorization: {
@@ -2754,8 +3033,11 @@ export interface operations {
                 /** @description Only jobs that state a salary */
                 with_salary?: boolean;
                 posted_within_days?: number | null;
+                min_score?: number | null;
+                eligibility?: ("eligible" | "needs_sponsorship" | "needs_verification" | "not_eligible")[];
+                sponsorship?: ("confirmed" | "likely" | "unverified" | "unavailable")[];
                 status?: "open" | "closed";
-                sort?: "newest" | "company" | "title";
+                sort?: "match" | "newest" | "company" | "title";
                 page?: number;
                 page_size?: number;
             };
@@ -2849,6 +3131,37 @@ export interface operations {
             };
         };
     };
+    score_api_jobs_score_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_api_jobs__job_id__get: {
         parameters: {
             query?: never;
@@ -2869,6 +3182,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_api_jobs__job_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -2933,6 +3279,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visa_overview_api_visa_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisaOverview"];
                 };
             };
             /** @description Validation Error */

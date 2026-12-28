@@ -1,0 +1,219 @@
+# Skills that are recognised in job postings. One per line: name | other spellings.
+# A person's own skills are always looked for too, so this list does not limit any profession.
+Python
+Java
+JavaScript | js, ecmascript
+TypeScript
+Go | golang
+Rust
+C++ | cpp
+C# | csharp, c sharp
+.NET | dotnet, asp.net, .net core
+PHP
+Ruby
+Ruby on Rails | rails
+Kotlin
+Swift
+Scala
+Elixir
+Perl
+MATLAB
+Bash | shell scripting
+SQL
+React | react.js, reactjs
+React Native
+Angular | angularjs
+Vue.js | vue, vuejs
+Next.js | nextjs
+Node.js | nodejs, node js
+Svelte
+HTML | html5
+CSS | css3
+Tailwind CSS | tailwind
+GraphQL
+REST APIs | rest api, restful, restful apis, rest
+gRPC
+Django
+Flask
+FastAPI
+Spring Boot | spring, spring framework
+Laravel
+Android
+iOS
+Flutter
+Microservices | micro-services, microservice
+Distributed systems | distributed system
+System design
+Object-oriented programming | oop, object oriented
+Data structures
+Algorithms
+PostgreSQL | postgres
+MySQL
+SQL Server | mssql, t-sql
+Oracle Database | oracle db, pl/sql
+MongoDB
+Redis
+Cassandra
+DynamoDB
+Elasticsearch | elastic search, opensearch
+Snowflake
+BigQuery
+Redshift
+Databricks
+Kafka | apache kafka
+RabbitMQ
+Spark | apache spark, pyspark
+Hadoop
+Airflow | apache airflow
+dbt
+ETL | elt, data pipelines, data pipeline
+Data modeling | data modelling
+Data warehousing | data warehouse
+AWS | amazon web services
+Azure | microsoft azure
+Google Cloud | gcp, google cloud platform
+Docker | containerization, containers
+Kubernetes | k8s
+Terraform
+Ansible
+Jenkins
+CI/CD | continuous integration, continuous delivery, continuous deployment
+GitHub Actions
+Git
+Linux | unix
+Observability | prometheus, grafana, datadog
+Networking | tcp/ip
+Site reliability | sre
+Cybersecurity | information security, infosec
+Penetration testing | pentesting
+SIEM
+IAM | identity and access management
+Machine learning | ml
+Deep learning
+Generative AI | genai, llm, llms, large language models
+Natural language processing | nlp
+Computer vision
+PyTorch
+TensorFlow
+scikit-learn | sklearn
+pandas
+NumPy
+R
+Statistics | statistical analysis, statistical modeling
+A/B testing | experimentation, ab testing
+Data analysis | data analytics
+Data visualization | data visualisation
+Tableau
+Power BI | powerbi
+Looker
+Excel | microsoft excel
+SAP
+Salesforce
+HubSpot
+ServiceNow
+Jira
+Confluence
+Selenium
+Playwright
+Cypress
+Test automation | automated testing, qa automation
+Agile
+Scrum
+Kanban
+Project management
+Program management | programme management
+Product management
+Product strategy
+Roadmapping | product roadmap, roadmap
+Stakeholder management
+User research | ux research
+Figma
+UX design | user experience, ux
+UI design | user interface design
+Prototyping | wireframing
+Adobe Creative Suite | adobe creative cloud
+Photoshop
+Illustrator
+InDesign
+Video editing | premiere pro
+Copywriting
+Content strategy | content marketing
+SEO | search engine optimization
+Google Analytics
+Paid media | ppc, google ads, paid search
+Social media | social media marketing
+Email marketing
+Brand management
+Market research
+CRM
+Lead generation | prospecting
+Account management
+Business development
+Negotiation
+Customer success
+Customer service | customer support
+Technical support
+Financial modeling | financial modelling
+Financial analysis
+Accounting
+Bookkeeping
+Auditing | internal audit
+Budgeting | budget management
+Forecasting
+Payroll
+Taxation | tax
+IFRS
+GAAP | us gaap
+Accounts payable
+Accounts receivable
+Risk management
+Compliance | regulatory compliance
+AML | anti-money laundering
+KYC | know your customer
+QuickBooks
+NetSuite
+Contract management | contract negotiation
+Legal research
+GDPR | data protection
+Recruitment | recruiting, talent acquisition
+Employee relations
+Onboarding
+Supply chain | supply chain management
+Procurement
+Logistics
+Inventory management | inventory control
+Warehouse management
+Lean | lean manufacturing
+Six Sigma
+Quality assurance | quality control
+AutoCAD
+SolidWorks
+CAD
+PLC | plc programming
+Electrical engineering
+Mechanical engineering
+Civil engineering
+Embedded systems | embedded software, firmware
+FPGA
+Verilog
+HVAC
+Welding
+Forklift
+Health and safety | hse, ohs
+Patient care
+Nursing
+Clinical trials | clinical research
+Pharmacovigilance
+Medical coding
+Electronic health records | ehr, emr
+First aid | cpr
+Teaching
+Curriculum development
+Lesson planning
+Food safety | haccp
+Event planning | event management
+Translation
+Public speaking
+Business analysis
+Requirements gathering
+Process improvement

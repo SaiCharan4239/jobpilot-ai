@@ -6,11 +6,12 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
+import { JobRow } from "@/components/job-row";
 import { Button } from "@/components/ui/button";
 import { Check, Field, Input, Select } from "@/components/ui/fields";
-import { Badge, LoadError, Loading, PageHeader } from "@/components/ui/page";
-import { api, errorMessage, fetcher, type Company, type DiscoveryRun, type JobPage } from "@/lib/api";
-import { jobFacts, placeText } from "@/lib/jobs";
+import { LoadError, Loading, PageHeader } from "@/components/ui/page";
+import { api, errorMessage, fetcher, type Company, type DiscoveryRun, type JobPage, type JobSummary } from "@/lib/api";
+import { ELIGIBILITY } from "@/lib/match";
 import { countryName, EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, WORK_MODES } from "@/lib/reference";
 import { cn, formatDate } from "@/lib/utils";
 
@@ -112,7 +113,10 @@ function Jobs() {
           {choice("level", "Experience level", "Any", Object.entries(EXPERIENCE_LEVELS))}
           {choice("posted_within_days", "Posted", "Any time", [["1", "Last 24 hours"], ["7", "Last 7 days"], ["30", "Last 30 days"]])}
           {choice("status", "Status", "Open", [["closed", "Closed"]])}
-          {choice("sort", "Sort by", "Newest first", [["company", "Company"], ["title", "Job title"]])}
+          {choice("min_score", "Match", "Any", [["85", "Excellent"], ["70", "Strong or better"], ["50", "Moderate or better"]])}
+          {choice("eligibility", "Can I apply?", "Any", Object.entries(ELIGIBILITY).map(([key, e]): [string, string] => [key, e.label]))}
+          {choice("sponsorship", "Sponsorship", "Any", [["confirmed", "Confirmed"], ["likely", "Likely"], ["unverified", "Not stated"], ["unavailable", "Not available"]])}
+          {choice("sort", "Sort by", "Best match", [["newest", "Newest first"], ["company", "Company"], ["title", "Job title"]])}
         </div>
         <div className="flex flex-wrap items-center gap-x-6">
           <Check
@@ -142,9 +146,12 @@ function Jobs() {
         )}
       </search>
 
-      <p role="status" className="mt-6 mb-2 text-sm text-muted-foreground">
-        {total.toLocaleString()} {total === 1 ? "job" : "jobs"}
-      </p>
+      <div className="mt-6 mb-2 flex min-h-8 flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+        <p role="status">
+          {total.toLocaleString()} {total === 1 ? "job" : "jobs"}
+        </p>
+        <Scoring onDone={refresh} />
+      </div>
       {total === 0 ? (
         <p className="border-y py-8">
           {filtered ? "No jobs match these filters." : "No open jobs were found at your companies yet."}
@@ -152,31 +159,7 @@ function Jobs() {
       ) : (
         <ul className={cn("divide-y border-y", jobs.isLoading && "opacity-60")}>
           {items.map((job) => (
-            <li key={job.id}>
-              <Link href={`/jobs/${job.id}`} className="grid gap-x-6 gap-y-1 py-4 hover:bg-muted sm:grid-cols-[1fr_auto] sm:px-3">
-                <div className="min-w-0">
-                  <p className="font-bold break-words">{job.title}</p>
-                  <p className="text-sm">
-                    <span className="font-semibold">{job.company}</span>
-                    <span className="text-muted-foreground">, {placeText(job)}</span>
-                  </p>
-                  {jobFacts(job).length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {jobFacts(job).map((fact) => (
-                        <Badge key={fact}>{fact}</Badge>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <p className="text-sm text-muted-foreground sm:text-right">
-                  {job.closed_at
-                    ? `Closed ${formatDate(job.closed_at)}`
-                    : job.posted_at
-                      ? `Posted ${formatDate(job.posted_at)}`
-                      : `Found ${formatDate(job.first_seen_at)}`}
-                </p>
-              </Link>
-            </li>
+            <JobRow key={job.id} job={job} />
           ))}
         </ul>
       )}
@@ -266,5 +249,46 @@ function SearchNow({ onDone }: { onDone: () => void }) {
       </Button>
       {run?.finished_at && <p className="text-sm text-muted-foreground">Last search {formatDate(run.finished_at, true)}</p>}
     </div>
+  );
+}
+
+/** Shows when some jobs are not compared with the current profile, and offers to do it. */
+function Scoring({ onDone }: { onDone: () => void }) {
+  const { data, mutate } = useSWR<JobSummary>("/jobs/summary", fetcher, {
+    refreshInterval: (s) => (s?.unscored ? 3000 : 0),
+  });
+  const [asked, setAsked] = useState(false);
+  const waiting = useRef(false);
+  const unscored = data?.unscored ?? 0;
+  useEffect(() => {
+    if (unscored) waiting.current = true;
+    else if (waiting.current) {
+      waiting.current = false;
+      onDone();
+    }
+  }, [unscored, onDone]);
+  if (!unscored) return null;
+  return (
+    <p className="flex items-center gap-2">
+      {unscored.toLocaleString()} {unscored === 1 ? "job is" : "jobs are"} waiting to be compared with your profile.
+      {!asked && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={async () => {
+            setAsked(true);
+            try {
+              await api("POST", "/jobs/score");
+              await mutate();
+            } catch (error) {
+              setAsked(false);
+              toast.error(errorMessage(error));
+            }
+          }}
+        >
+          Compare now
+        </Button>
+      )}
+    </p>
   );
 }

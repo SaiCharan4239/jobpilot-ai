@@ -29,6 +29,12 @@ export type Job = Schemas["JobOut"];
 export type JobPage = Schemas["JobPage"];
 export type JobDetail = Schemas["JobDetail"];
 export type JobSummary = Schemas["JobSummary"];
+export type Match = Schemas["MatchOut"];
+export type Review = Schemas["ReviewOut"];
+export type Evidence = Schemas["EvidenceOut"];
+export type VisaOverview = Schemas["VisaOverview"];
+export type Sponsorship = NonNullable<Job["sponsorship"]>;
+export type Eligibility = NonNullable<Job["eligibility"]>;
 export type DiscoveryRun = Schemas["RunOut"];
 
 export type FieldErrors = Record<string, string>;

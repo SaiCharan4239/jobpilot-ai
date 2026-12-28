@@ -59,6 +59,8 @@ class UserPreferences(IdMixin, TimestampMixin, Base):
     salary_currency: Mapped[str | None] = mapped_column(String(3))
     salary_period: Mapped[str] = mapped_column(String(10), default="year", server_default="year")
     open_to_relocation: Mapped[bool | None] = mapped_column(Boolean)
+    # Share of each criterion in the match score, in percent. Empty: the standard weights.
+    match_weights: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     search_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 

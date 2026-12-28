@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
+import { EvidenceList } from "@/components/match";
 import { Button } from "@/components/ui/button";
 import { Confirm, Dialog } from "@/components/ui/dialog";
 import { Check, Field, FieldErrorContext, Input, Select, Textarea } from "@/components/ui/fields";
@@ -153,6 +154,14 @@ function CompanyRow({ company, refresh }: { company: Company; refresh: () => Pro
             </li>
           ))}
         </ul>
+      )}
+      {company.evidence.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer font-semibold">Sponsor registers: {company.evidence.length} {company.evidence.length === 1 ? "entry" : "entries"}</summary>
+          <div className="mt-3">
+            <EvidenceList items={company.evidence} />
+          </div>
+        </details>
       )}
       {company.status === "connected" && (
         <Check

@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, BackgroundTasks, Query
 
 from app.api.deps import CurrentUser, Db
 from app.schemas.common import Strict
@@ -11,6 +11,7 @@ from app.schemas.profile import (
     ProfileVersionOut,
 )
 from app.services import profile as service
+from app.services.matching.service import refresh_matches
 
 router = APIRouter(prefix="/profile", tags=["profile"])
 
@@ -25,9 +26,12 @@ def read(user: CurrentUser, db: Db) -> ProfileOut:
 
 
 @router.patch("")
-def update(body: ProfileUpdate, user: CurrentUser, db: Db) -> ProfileOut:
+def update(body: ProfileUpdate, user: CurrentUser, db: Db, tasks: BackgroundTasks) -> ProfileOut:
     """Replace the sections present in the body. Saves a new version if anything changed."""
-    return service.update_profile(db, user.id, body)
+    saved = service.update_profile(db, user.id, body)
+    if saved.version_no != body.base_version:
+        tasks.add_task(refresh_matches, user.id)
+    return saved
 
 
 @router.get("/versions")
@@ -57,5 +61,9 @@ def version(version_no: int, user: CurrentUser, db: Db) -> ProfileVersionDetail:
 
 
 @router.post("/versions/{version_no}/restore")
-def restore(version_no: int, body: Restore, user: CurrentUser, db: Db) -> ProfileOut:
-    return service.restore_version(db, user.id, version_no, body.base_version)
+def restore(
+    version_no: int, body: Restore, user: CurrentUser, db: Db, tasks: BackgroundTasks
+) -> ProfileOut:
+    saved = service.restore_version(db, user.id, version_no, body.base_version)
+    tasks.add_task(refresh_matches, user.id)
+    return saved

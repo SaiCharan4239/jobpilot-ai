@@ -46,22 +46,38 @@ Known limitations:
 - Searches start when the user asks. Automatic ones come with Phase 5. Searches and lookups run inside
   the API process, so a restart interrupts them; they can be started again after 15 to 30 minutes.
 - "Fits my preferences" compares stated facts and the words of the job title. "Product Manager" also
-  finds "Product Marketing Manager". Scoring comes in Phase 3. Target cities and industries are not used yet.
+  finds "Product Marketing Manager". Target cities and industries are not used yet.
 - Requirements, years and education are read by rules, mostly for English postings, and can be missing.
 - Greenhouse salaries and employment types are not in its job list, so they are not shown.
 - SmartRecruiters needs one request per description. A run reads up to 200 new ones, and later runs the rest.
   A description that was read once is not read again when it changes.
 - Location names are matched to countries by rules. Unclear ones stay "not clear" and are not filtered out.
-- Company descriptions and sponsorship evidence are not collected yet (Phase 3).
-- Reading careers pages is tested with stand-ins, not yet with real sites.
+- Company descriptions are not collected.
 
-## Phase 3: AI intelligence (next)
+## Phase 3: AI intelligence (done)
 
-- [ ] Job description analysis, embeddings with pgvector
-- [ ] Weighted match score with configurable weights, eligibility kept separate from suitability
-- [ ] Sponsorship evidence with source, date and confidence, for company and job separately
+- [x] Job requirements read by rules, and by Claude for the best matches when a key is set
+- [x] Semantic comparison with a local embedding model and pgvector
+- [x] Weighted match score with an explanation per criterion; weights can be changed in the preferences
+- [x] Eligibility kept separate from suitability; a job that is not open to the user is never recommended
+- [x] Sponsorship evidence with quote, source, date and confidence, for company and job separately
+- [x] British and Dutch sponsor registers
+- [x] Visa opportunities page, filters and sorting by match, eligibility and sponsorship
+- [x] New scores after a search, a profile or preference change, and a resume copied to the profile
+- [x] Review of one job by Claude, on request
 
-## Phase 4: Resume optimization
+Checked on 2026-12-28 through the whole app with a fictional person and 1,034 real jobs of four companies.
+
+Known limitations:
+
+- Reading and reviewing jobs with Claude is tested against a stand-in, not yet against the live API.
+- Sponsorship statements are found by rules for English postings. Other languages show as "not stated".
+- Only the United Kingdom and the Netherlands have a register here. For other countries, only the posting counts.
+- Registers list legal names. The match is by name, so it is evidence and not proof, and a trading name can be missed.
+- Skills are recognised from a list, mostly technical and business terms. Others are missed without Claude.
+- Scoring runs inside the API process until Phase 5. An interrupted one can be started again on the Jobs page.
+
+## Phase 4: Resume optimization (next)
 
 - [ ] Per-job choice: tailor, use existing, or preview changes
 - [ ] Tailoring with the grounding check, approve, reject or edit each change
