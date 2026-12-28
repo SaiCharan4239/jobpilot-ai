@@ -111,10 +111,12 @@ class EmailSettings(Strict):
     min_score: Annotated[int, Field(ge=0, le=100)]
     include_sponsorship: bool
     include_resumes: bool
+    include_applications: bool
     include_profile: bool
     alert_matches: bool
     alert_sponsorship: bool
     alert_resumes: bool
+    alert_applications: bool
 
     @model_validator(mode="after")
     def _fit_frequency(self) -> "EmailSettings":
