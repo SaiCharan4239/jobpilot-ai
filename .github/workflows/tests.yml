@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main, phase-9-production]
+    branches: [main, phase-9-try]
   pull_request:
   workflow_dispatch:
 
@@ -84,4 +84,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Build and start the production stack
-        run: python3 deploy/try.py
+        run: |
+          sudo fuser -k 80/tcp 443/tcp || true   # GitHub's machine has a web server of its own
+          python3 deploy/try.py
