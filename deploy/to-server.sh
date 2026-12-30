@@ -69,7 +69,7 @@ COPYFILE_DISABLE=1 tar -czf - --exclude node_modules --exclude .next --exclude .
   --exclude var --exclude __pycache__ --exclude '.env' --exclude test-results \
   backend frontend deploy docker-compose.prod.yml .env.production.example |
   remote "$server" 'set -e; umask 022; mkdir -p jobpilot-ai; cd jobpilot-ai; rm -rf new; mkdir new
-    tar -xzf - -C new
+    tar --warning=no-unknown-keyword -xzf - -C new
     rm -rf backend frontend deploy; mv new/backend new/frontend new/deploy .
     mv new/docker-compose.prod.yml new/.env.production.example .; rm -rf new'
 if [ "$moved" = yes ]; then
@@ -77,7 +77,7 @@ if [ "$moved" = yes ]; then
   # Under another name first, so that a broken connection never leaves half of it.
   tar -C "$work" -cf - settings moved.dump moved.files.tar.gz |
     remote "$server" 'set -e; umask 077; cd jobpilot-ai; rm -rf incoming.part; mkdir incoming.part
-      tar -xf - -C incoming.part; mv incoming.part incoming'
+      tar --warning=no-unknown-keyword -xf - -C incoming.part; mv incoming.part incoming'
 fi
 
 remote -t "$server" "cd jobpilot-ai && sudo sh deploy/install.sh '${server##*@}'"

@@ -206,7 +206,8 @@ Known limitations:
 
 Known limitations:
 
-- Nothing is online. The setup was tried at `https://localhost`, not on a rented server with a real domain.
+- Nothing is online yet. `deploy/to-server.sh` sets up a server and moves the data. It was tried on a machine of GitHub
+  (ARM), not at Oracle, with a real domain or with a real Gmail account.
 - Never tried live, for lack of accounts: the Claude API, Resend, SES, SendGrid, and sending to a real employer.
 - The security review was not done by an independent person.
 - One server. Load tests with many users were not done.

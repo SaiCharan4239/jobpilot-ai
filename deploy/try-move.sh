@@ -54,6 +54,16 @@ curl -fsS -b /tmp/local.jar $local/api/apply-settings > /dev/null  # makes the r
 sql "UPDATE apply_settings SET automatic = true"
 ok "the app runs on the user's computer, with an account and a resume"
 
+# Take away all memory but 4 GB, the size that DEPLOYMENT.md advises.
+sudo python3 -c "
+import ctypes, mmap, time
+size = $(awk '/MemTotal/ {print $2}' /proc/meminfo) * 1024 - 4 * 2**30
+held = mmap.mmap(-1, size)
+assert ctypes.CDLL(None, use_errno=True).mlockall(3) == 0
+print('holding', size >> 20, 'MB', flush=True)
+time.sleep(7200)" &
+sleep 20; free -m
+
 # --- The move ----------------------------------------------------------------------------------
 cat > /tmp/move.exp <<END
 set timeout 2400
