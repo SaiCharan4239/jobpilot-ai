@@ -63,6 +63,7 @@ assert ctypes.CDLL(None, use_errno=True).mlockall(3) == 0
 print('holding', size >> 20, 'MB', flush=True)
 time.sleep(7200)" &
 sleep 20; free -m
+docker builder prune -af > /dev/null  # so that the server builds everything itself
 
 # --- The move ----------------------------------------------------------------------------------
 cat > /tmp/move.exp <<END
@@ -113,14 +114,16 @@ print('embedding', len(embeddings.embed(['Backend engineer'])[0]))
 " && ok "the language model runs"
 use() { sudo docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | grep production; free -m | head -2; }
 echo "--- idle"; use
+pages=()
 for i in 1 2 3 4; do
   inside worker python -c "
 import time
 from app.browser.page import open_page
 with open_page() as page:
     page.goto('https://job-boards.greenhouse.io/anthropic'); print(page.title()); time.sleep(40)" &
+  pages+=($!)
 done
-sleep 30; echo "--- with 4 pages open"; use; wait
+sleep 30; echo "--- with 4 pages open"; use; wait "${pages[@]}"
 df -h / | tail -1; uname -m
 
 echo "--- the same command again is an update"
