@@ -15,7 +15,7 @@ from app.models import (
     Schedule,
     UserSession,
 )
-from app.services.applying import agent, automatic
+from app.services.applying import agent, automatic, reminders
 from app.services.applying import service as applying
 from app.services.automation import heartbeat, schedules
 from app.services.discovery import companies, runs
@@ -126,6 +126,7 @@ def tick() -> None:
     queue.queue_due_digests(now)
     queue.queue_resume_alerts(now)
     queue.queue_application_alerts(now)
+    reminders.remind(now)
     for user_id in automatic.due(now):
         automatic.apply_for(user_id, now)
     if applying.is_waiting():

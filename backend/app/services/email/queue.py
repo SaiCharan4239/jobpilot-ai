@@ -207,17 +207,48 @@ def queue_resume_alerts(now: datetime) -> None:
         db.commit()
 
 
-def queue_application_alerts(now: datetime) -> None:
-    """Applications that wait for the user, in one email for each user.
+def queue_application_email(
+    db: Session,
+    user_id: uuid.UUID,
+    wish: str,
+    key: str,
+    headline: str,
+    intro: str,
+    items: list[dict],
+    now: datetime,
+    valid_for: timedelta,
+) -> None:
+    """An email about applications, if the user wants this kind of it. Does not commit."""
+    prefs = _preferences(db, user_id)
+    if not getattr(prefs, wish) or not _wanted(prefs, "alert"):
+        return
+    content = render(
+        "application_alert",
+        user_id,
+        "alerts",
+        headline=headline,
+        intro=intro,
+        applications=items[:MAX_CARDS],
+        url=f"{get_settings().frontend_url}/applications",
+    )
+    email = Email(headline, "application_alert", content)
+    _queue(db, user_id, "alert", key, now, valid_for, email)
 
-    A page that is open for the user does not wait long, so that goes out at once. The rest is
-    collected for five minutes.
+
+def queue_application_alerts(now: datetime) -> None:
+    """Applications that wait for the user, and those that were sent.
+
+    One email for each user and kind. A page that is open for the user does not wait long, so
+    that goes out at once. The rest is collected for five minutes.
     """
     with SessionLocal() as db:
         rows = db.scalars(
             select(Application)
             .where(
-                Application.status.in_(WAITING),
+                or_(
+                    Application.status.in_(WAITING),
+                    (Application.status == "submitted") & (Application.confirmed_by == "website"),
+                ),
                 Application.alerted_at.is_(None),
                 Application.updated_at > now - timedelta(days=2),
                 or_(
@@ -229,44 +260,40 @@ def queue_application_alerts(now: datetime) -> None:
             .limit(200)
             .with_for_update(skip_locked=True)
         ).all()
-        by_user: dict[uuid.UUID, list[Application]] = {}
+        groups: dict[tuple[uuid.UUID, bool], list[Application]] = {}
         for row in rows:
             row.alerted_at = now
-            by_user.setdefault(row.user_id, []).append(row)
-        base = get_settings().frontend_url
-        for user_id, waiting in by_user.items():
-            prefs = _preferences(db, user_id)
-            if not prefs.alert_applications or not _wanted(prefs, "alert"):
-                continue
-            urgent = waiting[0].status == "needs_you"
-            if urgent:
-                headline = f"The website wants to see a person: {name_of(waiting[0])}"
-            elif len(waiting) == 1:
-                headline = f"Your application needs you: {name_of(waiting[0])}"
+            groups.setdefault((row.user_id, row.status == "submitted"), []).append(row)
+        for (user_id, sent), found in groups.items():
+            first, alone = found[0], len(found) == 1
+            urgent = first.status == "needs_you"
+            if sent:
+                headline = (
+                    f"Application sent: {name_of(first)}"
+                    if alone
+                    else f"{len(found)} applications sent"
+                )
+                intro = "The website confirmed it." if alone else "The websites confirmed them."
             else:
-                headline = f"{len(waiting)} applications need you"
-            content = render(
-                "application_alert",
-                user_id,
-                "alerts",
-                headline=headline,
-                intro="JobPilot could not finish this alone."
-                if len(waiting) == 1
-                else "JobPilot could not finish these alone.",
-                applications=[
-                    {
-                        "name": name_of(a),
-                        "message": a.message or "",
-                        "url": f"{base}/applications/{a.id}",
-                    }
-                    for a in waiting[:MAX_CARDS]
-                ],
-                url=f"{base}/applications",
-            )
-            key = f"application:{waiting[0].id}:{int(waiting[0].updated_at.timestamp())}"
+                if urgent:
+                    headline = f"The website wants to see a person: {name_of(first)}"
+                elif alone:
+                    headline = f"Your application needs you: {name_of(first)}"
+                else:
+                    headline = f"{len(found)} applications need you"
+                intro = f"JobPilot could not finish {'this' if alone else 'these'} alone."
+            items = [
+                {
+                    "name": name_of(a),
+                    "message": ((a.confirmation or {}).get("text") if sent else a.message) or "",
+                    "url": f"{get_settings().frontend_url}/applications/{a.id}",
+                }
+                for a in found
+            ]
             valid = timedelta(minutes=get_settings().browser_wait_minutes if urgent else 24 * 60)
-            email = Email(headline, "application_alert", content)
-            _queue(db, user_id, "alert", key, now, valid, email)
+            key = f"application:{first.id}:{int(first.updated_at.timestamp())}"
+            wish = "alert_submissions" if sent else "alert_applications"
+            queue_application_email(db, user_id, wish, key, headline, intro, items, now, valid)
         db.commit()
 
 
@@ -286,6 +313,8 @@ def _wanted(prefs: EmailPreferences, kind: str) -> bool:
         prefs.alert_sponsorship,
         prefs.alert_resumes,
         prefs.alert_applications,
+        prefs.alert_submissions,
+        prefs.alert_reminders,
     )
     return any(alerts) and not prefs.paused
 

@@ -150,6 +150,12 @@ question, or a written answer that the second reading does not support, has to b
 filling, the page is read back and compared. Texts of the page are compared and shown, and never followed;
 Claude gets them as data, has no tools, and cannot press anything.
 
+**Status and stage.** `applications.status` says what the agent does; `stage` says how far the company is, and exists
+only once an application was sent (a check constraint keeps both in step). `states.move()` is the only place that
+changes the status, and writes the history. The list (`tracking.py`) joins applications with shortlisted jobs that have
+none in one query, so filters, counts and pages cover both. Reminders (`reminders.py`) run every minute and are marked
+on the row that they belong to, under a lock, so each is sent once.
+
 **At most once.** `agent.py` commits `application_attempts.sent_at` before it presses the button. If the worker
 dies later, or the website says nothing, the application becomes `unclear` and is never sent again unless
 the user says that it did not arrive. The database allows `submitted` only with who confirmed it. A lease of three
@@ -238,15 +244,17 @@ Built in Phase 6:
 | `application_answers` | the answer bank; unique (`user_id`, `key`), countries, encrypted value |
 | `apply_settings` | one per user; automatic applying and its limits, statements, personal questions |
 
+Built in Phase 7:
+
+| Table | Key columns and rules |
+|---|---|
+| `application_events` | append-only history: what happened, by the agent or the user, encrypted note |
+| `interviews` | appointments with encrypted details; when each reminder was sent |
+| `applications` | new columns: `stage`, names for searching, encrypted notes, follow-up; trigger `manual` |
+
 Email templates are files in `app/services/email/templates`, with a version number in the log, not a table.
 
 Primary keys are UUIDs. All other user-owned rows are deleted with the user by foreign keys.
-
-**Planned**, one migration per phase:
-
-| Phase | Tables | Main relationships |
-|---|---|---|
-| 7 | `application_events` | append-only status history |
 
 ## API
 

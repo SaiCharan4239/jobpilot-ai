@@ -53,6 +53,10 @@ export type Delivery = Schemas["DeliveryOut"];
 
 export type Application = Schemas["ApplicationSummary"];
 export type ApplicationDetail = Schemas["ApplicationOut"];
+export type TrackerPage = Schemas["TrackerPage"];
+export type TrackerRow = Schemas["TrackerRow"];
+export type UpcomingItem = Schemas["UpcomingItem"];
+export type Interview = Schemas["InterviewOut"];
 export type ApplicationQuestion = Schemas["QuestionOut"];
 export type ApplySettings = Schemas["ApplySettingsOut"];
 export type AnswerBank = Schemas["AnswerBank"];

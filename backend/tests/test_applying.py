@@ -399,7 +399,7 @@ def test_automatic_applying_keeps_to_its_limits(ana, monkeypatch):
 
     out = settings(ana, automatic=True, min_score=80, daily_limit=2)
     assert statuses() == {"queued": 2} and out["automatic"]
-    names = {a["title"] for a in ana.get("/api/applications").json()}
+    names = {a["title"] for a in ana.get("/api/applications").json()["items"]}
     assert names == {"Backend Engineer A", "Backend Engineer B"}
     assert automatic.apply_for(user_id) == 0  # the day is full
 
@@ -464,7 +464,7 @@ def test_applications_are_isolated(new_user, ana, monkeypatch):
         ben.put(f"/api/answers/{answer['id']}", json={"question": "Notice", "value": "y"}),
     ]
     assert [r.status_code for r in attempts] == [404] * len(attempts)
-    assert ben.get("/api/applications").json() == []
+    assert ben.get("/api/applications").json()["items"] == []
     assert ben.get(f"/api/jobs/{job_id}/application").json() is None
     assert ben.get("/api/answers").json()["saved"] == []
     assert ana.get(base).json()["status"] == "queued"

@@ -4,6 +4,7 @@ import uuid
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models import (
     Application,
+    ApplicationEvent,
     CompanySource,
     DiscoveryRun,
     EmailPreferences,
@@ -23,7 +25,8 @@ from app.models import (
     UserCompany,
     UserPreferences,
 )
-from app.services.applying.states import WAITING, name_of
+from app.services.applying.states import KINDS, WAITING, name_of
+from app.services.applying.tracking import upcoming
 from app.services.automation.times import zone
 from app.services.discovery.jobs import arrived_at, matches_preferences, open_jobs_of
 from app.services.email.render import card, country, render
@@ -155,7 +158,55 @@ def _applications(db: Session, user_id: uuid.UUID, since: datetime) -> dict:
             }
             for a in waiting
         ],
+        "changes": _changes(db, user_id, since),
     }
+
+
+STAGES = {
+    "assessment": "Assessment",
+    "interview": "Interview",
+    "offer": "Offer",
+    "rejected": "Rejected",
+    "withdrawn": "Withdrawn",
+}
+
+
+def _changes(db: Session, user_id: uuid.UUID, since: datetime) -> list[dict]:
+    """How far applications got since the last summary: the latest change of each."""
+    rows = db.execute(
+        select(ApplicationEvent.kind, Application)
+        .join(Application, Application.id == ApplicationEvent.application_id)
+        .where(
+            ApplicationEvent.user_id == user_id,
+            ApplicationEvent.created_at > since,
+            ApplicationEvent.kind.in_(STAGES),
+            ApplicationEvent.kind == Application.stage,
+        )
+        .order_by(ApplicationEvent.created_at.desc())
+        .limit(50)
+    )
+    base = get_settings().frontend_url
+    latest = {a.id: (kind, a) for kind, a in reversed(rows.all())}
+    return [
+        {"name": name_of(a), "stage": STAGES[kind], "url": f"{base}/applications/{a.id}"}
+        for kind, a in latest.values()
+    ][:20]
+
+
+def _reminders(db: Session, user_id: uuid.UUID, tz: ZoneInfo) -> list[dict]:
+    """Interviews and follow-ups of the next week."""
+    base = get_settings().frontend_url
+    return [
+        {
+            "name": f"{item.title} at {item.company}",
+            "what": "Follow up" if item.kind == "follow_up" else KINDS[item.kind],
+            "when": f"{item.starts_at.astimezone(tz):%a %-d %B, %H:%M}"
+            if item.starts_at
+            else f"{item.on:%a %-d %B}",
+            "url": f"{base}/applications/{item.application_id}",
+        }
+        for item in upcoming(db, user_id, days=7)
+    ]
 
 
 def _search_status(db: Session, user_id: uuid.UUID, since: datetime) -> str:
@@ -255,7 +306,8 @@ def build(db: Session, user_id: uuid.UUID, now: datetime) -> Email:
         resumes=_resumes(db, user_id) if prefs.include_resumes else [],
         applications=_applications(db, user_id, since)
         if prefs.include_applications
-        else {"sent": [], "waiting": []},
+        else {"sent": [], "waiting": [], "changes": []},
+        reminders=_reminders(db, user_id, tz) if prefs.include_reminders else [],
         by_company=_top_counts(Counter(f.name for _, f, _ in found)),
         by_country=_top_counts(Counter(country(c) for j, _, _ in found for c in j.countries)),
         closed=_closed(db, user_id, since, now),

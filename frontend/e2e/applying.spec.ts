@@ -60,7 +60,7 @@ test("the agent asks for a missing answer, then sends the application by itself"
   expect(data.resume).toMatch(/\.pdf$/);
 
   await page.goto("/applications");
-  await expect(page.getByRole("heading", { name: "Sent 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Applied 1" })).toBeVisible();
   await page.goto("/answers");
   await expect(page.getByText("Six weeks")).toBeVisible();
   await page.getByRole("button", { name: "Answer: How did you hear about this job?" }).click();

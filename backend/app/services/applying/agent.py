@@ -17,7 +17,7 @@ from datetime import UTC, datetime, timedelta
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
-from sqlalchemy import select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.browser.page import BrowserError, open_page, settle, visit
@@ -112,15 +112,25 @@ def _twin(db: Session, app: Application, job: Job) -> Application | None:
     """The same job, sent before under another posting."""
     return db.scalar(
         select(Application)
-        .join(Job, Job.id == Application.job_id)
+        .outerjoin(Job, Job.id == Application.job_id)
         .where(
             Application.user_id == app.user_id,
             Application.id != app.id,
             Application.status.in_(("submitted", "unclear")),
             Application.requested_at > datetime.now(UTC) - APPLIED_AGAIN_AFTER,
-            Job.company_id == job.company_id,
-            Job.title_key == job.title_key,
-            Job.locations == job.locations,
+            or_(
+                and_(
+                    Job.company_id == job.company_id,
+                    Job.title_key == job.title_key,
+                    Job.locations == job.locations,
+                ),
+                # What the user has entered has only names.
+                and_(
+                    Application.job_id.is_(None),
+                    func.lower(Application.company) == app.company.lower(),
+                    func.lower(Application.title) == job.title.lower(),
+                ),
+            ),
         )
     )
 

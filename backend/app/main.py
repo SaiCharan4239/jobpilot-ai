@@ -25,7 +25,7 @@ settings = get_settings()
 
 app = FastAPI(
     title=f"{settings.app_name} API",
-    version="0.6.0",
+    version="0.7.0",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
     redoc_url=None,

@@ -7,9 +7,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
 import { api, errorMessage, fetcher, type Application, type JobDetail } from "@/lib/api";
-import { refreshFor, STATUS } from "@/lib/applications";
+import { badgeOf, forgetLists, refreshFor } from "@/lib/applications";
+import { localDay } from "@/lib/utils";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
+import { Field, Input } from "./ui/fields";
 
 /** Starts an application, or leads to the one that exists. */
 export function ApplyButton({ job }: { job: JobDetail }) {
@@ -18,21 +20,23 @@ export function ApplyButton({ job }: { job: JobDetail }) {
     refreshInterval: (a) => refreshFor([a?.status]),
   });
   const [busy, setBusy] = useState(false);
+  const [day, setDay] = useState(localDay);
   if (isLoading) return null;
   if (data && data.status !== "cancelled") {
     return (
       <Button asChild variant={data.status === "submitted" ? "outline" : "default"}>
         <Link href={`/applications/${data.id}`}>
-          Application: {STATUS[data.status].label} <ArrowRight />
+          Application: {badgeOf(data).label} <ArrowRight />
         </Link>
       </Button>
     );
   }
   if (job.closed_at) return null;
-  async function apply() {
+  async function start(path: string, body?: object) {
     setBusy(true);
     try {
-      const made = await api<Application>("POST", `/jobs/${job.id}/application`);
+      const made = await api<Application>("POST", `/jobs/${job.id}/application${path}`, body);
+      void forgetLists();
       router.push(`/applications/${made.id}`);
     } catch (error) {
       toast.error(errorMessage(error));
@@ -40,36 +44,65 @@ export function ApplyButton({ job }: { job: JobDetail }) {
     }
   }
   return (
-    <Dialog
-      trigger={
-        <Button>
-          <Send /> Apply for me
-        </Button>
-      }
-      title="Apply for this job?"
-      description={`${job.title} at ${job.company}`}
-    >
-      {(close) => (
-        <>
-          {job.eligibility === "not_eligible" && (
-            <p className="rounded-md bg-destructive/12 px-3 py-2 text-sm text-destructive">
-              This posting says that it is not open to you. See the match for the reason.
+    <>
+      <Dialog
+        trigger={<Button variant="outline">I already applied</Button>}
+        title="You applied on your own?"
+        description="JobPilot keeps track of it and does not apply again."
+      >
+        {(close) => (
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void start("/applied", { applied_on: day });
+            }}
+          >
+            <Field label="Sent on">
+              {(p) => <Input {...p} type="date" required max={localDay()} value={day} onChange={(e) => setDay(e.target.value)} />}
+            </Field>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="outline" onClick={close}>
+                Not now
+              </Button>
+              <Button type="submit" disabled={busy}>
+                Keep track of it
+              </Button>
+            </div>
+          </form>
+        )}
+      </Dialog>
+      <Dialog
+        trigger={
+          <Button>
+            <Send /> Apply for me
+          </Button>
+        }
+        title="Apply for this job?"
+        description={`${job.title} at ${job.company}`}
+      >
+        {(close) => (
+          <>
+            {job.eligibility === "not_eligible" && (
+              <p className="rounded-md bg-destructive/12 px-3 py-2 text-sm text-destructive">
+                This posting says that it is not open to you. See the match for the reason.
+              </p>
+            )}
+            <p className="text-sm">
+              JobPilot picks the resume, fills in the company&apos;s form from your profile, checks every answer and sends it. You are not
+              asked again, unless an answer is missing or the website wants to see a person.
             </p>
-          )}
-          <p className="text-sm">
-            JobPilot picks the resume, fills in the company&apos;s form from your profile, checks every answer and sends it. You are not
-            asked again, unless an answer is missing or the website wants to see a person.
-          </p>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" onClick={close}>
-              Not now
-            </Button>
-            <Button onClick={apply} disabled={busy}>
-              {busy ? "Starting" : "Check and send"}
-            </Button>
-          </div>
-        </>
-      )}
-    </Dialog>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="outline" onClick={close}>
+                Not now
+              </Button>
+              <Button onClick={() => start("")} disabled={busy}>
+                {busy ? "Starting" : "Check and send"}
+              </Button>
+            </div>
+          </>
+        )}
+      </Dialog>
+    </>
   );
 }

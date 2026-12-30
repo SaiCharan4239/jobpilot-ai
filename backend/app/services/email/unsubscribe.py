@@ -61,6 +61,6 @@ def unsubscribe(db: Session, token: str, stop: Stop | None = None) -> None:
         row.digest_enabled = False
     else:
         row.alert_matches = row.alert_sponsorship = row.alert_resumes = False
-        row.alert_applications = False
+        row.alert_applications = row.alert_submissions = row.alert_reminders = False
     audit.record(db, "email.unsubscribed", user_id, stop=stop)
     db.commit()

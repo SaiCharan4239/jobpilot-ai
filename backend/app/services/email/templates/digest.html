@@ -20,6 +20,14 @@
 {{ ui.heading("Applications sent") }}
 <ul style="margin:0;padding:0 0 0 20px;line-height:1.7">{% for a in applications.sent %}<li><a href="{{ a.url }}" style="color:#b80f69">{{ a.name }}</a></li>{% endfor %}</ul>
 {% endif %}
+{% if applications.changes %}
+{{ ui.heading("Application updates") }}
+<ul style="margin:0;padding:0 0 0 20px;line-height:1.7">{% for a in applications.changes %}<li><a href="{{ a.url }}" style="color:#b80f69">{{ a.name }}</a>: {{ a.stage }}</li>{% endfor %}</ul>
+{% endif %}
+{% if reminders %}
+{{ ui.heading("Coming up") }}
+<ul style="margin:0;padding:0 0 0 20px;line-height:1.7">{% for r in reminders %}<li>{{ r.when }}: {{ r.what }}, <a href="{{ r.url }}" style="color:#b80f69">{{ r.name }}</a></li>{% endfor %}</ul>
+{% endif %}
 {% if applications.waiting %}
 {{ ui.heading("Applications waiting for you") }}
 <ul style="margin:0;padding:0 0 0 20px;line-height:1.7">{% for a in applications.waiting %}<li><a href="{{ a.url }}" style="color:#b80f69">{{ a.name }}</a>: {{ a.message }}</li>{% endfor %}</ul>

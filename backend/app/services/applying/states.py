@@ -1,10 +1,11 @@
 """The states of an application, and telling the user about a change."""
 
-from datetime import UTC, datetime, timedelta
+import uuid
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.models import Application
+from app.models import Application, ApplicationEvent
 from app.services.notifications import notify, settle
 
 WORKING = ("running", "needs_you")
@@ -21,15 +22,51 @@ TITLES = {
     "failed": "Application not sent: {}",
 }
 
+KINDS = {
+    "phone": "Phone interview",
+    "video": "Video interview",
+    "onsite": "Interview on site",
+    "assessment": "Assessment due",
+    "other": "Appointment",
+}
+
 
 def name_of(app: Application) -> str:
-    return f"{app.snapshot['title']} at {app.snapshot['company']}"
+    return f"{app.title} at {app.company}"
 
 
-def move(db: Session, app: Application, status: str, message: str | None) -> None:
-    """Change the state, and notify about it. Does not commit."""
+def record(
+    db: Session,
+    app: Application,
+    kind: str,
+    by: str,
+    note: str | None = None,
+    happened_on: date | None = None,
+) -> None:
+    """Add to the history of an application. Does not commit."""
+    db.add(
+        ApplicationEvent(
+            id=uuid.uuid4(),
+            user_id=app.user_id,
+            application_id=app.id,
+            kind=kind,
+            by=by,
+            note=note,
+            happened_on=happened_on,
+            created_at=datetime.now(UTC),
+        )
+    )
+
+
+def move(
+    db: Session, app: Application, status: str, message: str | None, by: str = "agent"
+) -> None:
+    """Change the state, add it to the history, and notify about it. Does not commit."""
     app.status, app.message = status, message and message[:500]
     app.alerted_at = None
+    app.stage = "applied" if status == "submitted" else None
+    if status != "running":
+        record(db, app, "applied" if status == "submitted" else status, by, app.message)
     app.updated_at = now = datetime.now(UTC)
     settle(db, app.user_id, f"application:{app.id}:")
     if status in TITLES:

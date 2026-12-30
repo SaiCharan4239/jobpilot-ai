@@ -155,9 +155,24 @@ Known limitations:
 - The page for a check stays open for 15 minutes. After that the application ends as not sent, or as unclear.
 - Two applications run at the same time.
 
-## Phase 7: Application tracking
+## Phase 7: Application tracking (done)
 
-- [ ] Statuses with history, manual entries, notes, interviews, follow-ups
+- [x] One list from the shortlist to the offer, with counts per status, search, country filter, sorting and pages
+- [x] Statuses after sending (applied, assessment, interview, offer, rejected, withdrawn), changed by the user
+- [x] Append-only history of what the agent and the user did
+- [x] Applications entered by hand, and "I already applied" on a job; the agent does not apply for these again
+- [x] Interviews and assessments with reminders a day and an hour before; follow-ups with a reminder on their day
+- [x] Notes and reference number; coming appointments on the dashboard
+- [x] Emails: application sent, reminders, and changes and appointments in the summary; each can be switched off
+- [x] Export, deletion and isolation tests for the new data
+
+Known limitations:
+
+- JobPilot does not read the user's mailbox, so the user enters answers of companies.
+- Reminders need the background service. If the computer was off, a reminder comes when it is on again, unless the
+  interview has begun by then.
+- "Awaiting submission approval" from the specification does not exist, because there is no approval step.
+- "Discovered" jobs are on the Jobs page, not in this list.
 
 ## Phase 8: Analytics
 
@@ -178,5 +193,5 @@ Known limitations:
 | 3 | Automatic search | Done, with a real scheduled run in the browser tests |
 | 4 to 6 | Matching, visa evidence, tailored resume | Done, see Phases 3 and 4 |
 | 7 | Applying | Done without an approval step, as the owner decided; with practice forms only |
-| 8 | Tracking | Status per application; history and notes come in Phase 7 |
+| 8 | Tracking | Done |
 | 9 | Daily email | Done; live email provider not tried |

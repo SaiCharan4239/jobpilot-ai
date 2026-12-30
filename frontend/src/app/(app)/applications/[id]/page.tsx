@@ -2,17 +2,18 @@
 
 import { ArrowLeft, Check as Tick, Download, ExternalLink, X } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
 import { LivePage } from "@/components/live-page";
+import { Tracking } from "@/components/tracking";
 import { Button } from "@/components/ui/button";
 import { Confirm } from "@/components/ui/dialog";
 import { Check, Field, Input, Select, Textarea } from "@/components/ui/fields";
 import { Badge, LoadError, Loading, PageHeader, Section } from "@/components/ui/page";
 import { api, errorMessage, fetcher, type ApplicationDetail, type ApplicationQuestion } from "@/lib/api";
-import { refreshFor, STATUS } from "@/lib/applications";
+import { badgeOf, forgetLists, refreshFor } from "@/lib/applications";
 import { formatDate } from "@/lib/utils";
 
 type Value = ApplicationQuestion["value"];
@@ -35,14 +36,16 @@ export default function ApplicationPage() {
   const { data: a, error, mutate } = useSWR<ApplicationDetail>(`/applications/${id}`, fetcher, {
     refreshInterval: (x) => refreshFor([x?.status]),
   });
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   if (error && !a) return <LoadError message={errorMessage(error)} retry={() => void mutate()} />;
   if (!a) return <Loading />;
 
-  async function act(path: string, body?: object, method: "POST" | "PUT" = "POST") {
+  async function act(path: string, body?: object, method: "POST" | "PUT" | "PATCH" = "POST") {
     setBusy(true);
     try {
       await mutate(await api<ApplicationDetail>(method, `/applications/${id}${path}`, body), { revalidate: false });
+      void forgetLists();
       return true;
     } catch (caught) {
       toast.error(errorMessage(caught));
@@ -62,11 +65,26 @@ export default function ApplicationPage() {
         <ArrowLeft className="size-4" /> Applications
       </Link>
       <PageHeader title={a.title} description={[a.company, ...a.locations.slice(0, 3)].join(", ")}>
-        <Button asChild variant="outline">
-          <a href={a.url} target="_blank" rel="noreferrer">
-            Open the form <ExternalLink />
-          </a>
-        </Button>
+        {a.url && (
+          <Button asChild variant="outline">
+            <a href={a.url} target="_blank" rel="noreferrer">
+              {a.stage ? "Open the posting" : "Open the form"} <ExternalLink />
+            </a>
+          </Button>
+        )}
+        {a.manual && (
+          <Confirm
+            trigger={<Button variant="outline">Delete</Button>}
+            title="Delete this application?"
+            description="Its notes, interviews and history are deleted too. This cannot be undone."
+            action="Delete the application"
+            onConfirm={async () => {
+              await api("DELETE", `/applications/${id}`);
+              void forgetLists();
+              router.push("/applications");
+            }}
+          />
+        )}
         {["queued", "running", "needs_info", "needs_you"].includes(a.status) && (
           <Confirm
             trigger={<Button variant="outline">Cancel</Button>}
@@ -81,14 +99,14 @@ export default function ApplicationPage() {
       </PageHeader>
 
       <div aria-live="polite" className="mb-8 grid justify-items-start gap-2 rounded-lg bg-muted p-5">
-        <Badge outlined tone={STATUS[a.status].tone}>
-          {STATUS[a.status].label}
+        <Badge outlined tone={badgeOf(a).tone}>
+          {badgeOf(a).label}
         </Badge>
         {(a.message ?? EXPLAIN[a.status]) && <p>{a.message ?? EXPLAIN[a.status]}</p>}
         {a.status === "submitted" && (
           <>
             <p>
-              {a.confirmed_by === "website" ? "The website confirmed it" : "You told JobPilot that you sent it"} on {formatDate(a.submitted_at!, true)}.
+              {a.confirmed_by === "website" ? "The website confirmed it" : "You sent it yourself"} on {formatDate(a.submitted_at!, a.confirmed_by === "website")}.
             </p>
             {a.confirmation?.text && <blockquote className="border-l-2 pl-3 text-sm break-words">{a.confirmation.text}</blockquote>}
             {a.confirmation?.reference && (
@@ -121,6 +139,8 @@ export default function ApplicationPage() {
 
       {a.status === "needs_you" && <LivePage id={a.id} refresh={() => void mutate()} />}
       {open.length > 0 && <Questions key={open.map((q) => q.field.key).join()} questions={open} busy={busy} save={(answers) => act("/answers", { answers }, "PUT")} />}
+
+      <Tracking application={a} update={(next) => void mutate(next, { revalidate: false })} />
 
       {a.details.length > 0 && (
         <Section title="Your details" description="Copy them into the form.">

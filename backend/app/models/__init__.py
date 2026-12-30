@@ -1,4 +1,11 @@
-from app.models.applying import Application, ApplicationAttempt, ApplySettings, SavedAnswer
+from app.models.applying import (
+    Application,
+    ApplicationAttempt,
+    ApplicationEvent,
+    ApplySettings,
+    Interview,
+    SavedAnswer,
+)
 from app.models.automation import (
     EmailDelivery,
     EmailPreferences,
@@ -30,6 +37,7 @@ from app.models.user import AuditLog, EmailToken, User, UserSession
 __all__ = [
     "Application",
     "ApplicationAttempt",
+    "ApplicationEvent",
     "ApplySettings",
     "AuditLog",
     "Base",
@@ -40,6 +48,7 @@ __all__ = [
     "EmailPreferences",
     "EmailSchedule",
     "EmailToken",
+    "Interview",
     "Job",
     "JobAnalysis",
     "JobEvent",

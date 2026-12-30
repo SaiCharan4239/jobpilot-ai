@@ -84,6 +84,7 @@ def test_every_data_route_requires_login():
             "job_id",
             "schedule_id",
             "application_id",
+            "interview_id",
             "answer_id",
         ):
             url = url.replace(f"{{{name}}}", "00000000-0000-0000-0000-000000000000")

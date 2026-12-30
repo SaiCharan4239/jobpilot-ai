@@ -1,9 +1,11 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
+    ARRAY,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -76,12 +78,17 @@ class Application(IdMixin, TimestampMixin, Base):
             "'submitted', 'failed', 'cancelled')",
             name="status",
         ),
-        CheckConstraint("trigger IN ('user', 'automatic')", name="trigger"),
+        CheckConstraint("trigger IN ('user', 'automatic', 'manual')", name="trigger"),
         CheckConstraint("confirmed_by IN ('website', 'user')", name="confirmed_by"),
         CheckConstraint(
             "(status = 'submitted') = (submitted_at IS NOT NULL AND confirmed_by IS NOT NULL)",
             name="submitted_is_confirmed",
         ),
+        CheckConstraint(
+            "stage IN ('applied', 'assessment', 'interview', 'offer', 'rejected', 'withdrawn')",
+            name="stage",
+        ),
+        CheckConstraint("(status = 'submitted') = (stage IS NOT NULL)", name="stage_once_sent"),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
@@ -89,7 +96,14 @@ class Application(IdMixin, TimestampMixin, Base):
         ForeignKey("jobs.id", ondelete="SET NULL"), index=True
     )
     status: Mapped[str] = mapped_column(String(12), default="queued")
+    # `manual` was not sent by JobPilot: the user only keeps track of it here.
     trigger: Mapped[str] = mapped_column(String(10), default="user")
+    # How the recruitment goes, once the application was sent.
+    stage: Mapped[str | None] = mapped_column(String(12))
+    # Copies from the snapshot, for searching and sorting.
+    title: Mapped[str] = mapped_column(String(300))
+    company: Mapped[str] = mapped_column(String(200))
+    countries: Mapped[list[str]] = mapped_column(ARRAY(String))
     # Why the application is where it is, in words for the user.
     message: Mapped[str | None] = mapped_column(String(500))
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -114,6 +128,54 @@ class Application(IdMixin, TimestampMixin, Base):
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     confirmed_by: Mapped[str | None] = mapped_column(String(10))
     confirmation: Mapped[dict | None] = mapped_column(EncryptedJSON)  # {text, url, reference}
+    notes: Mapped[str | None] = mapped_column(EncryptedJSON)
+    follow_up_on: Mapped[date | None] = mapped_column(Date, index=True)
+    follow_up_note: Mapped[str | None] = mapped_column(EncryptedJSON)
+    follow_up_reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ApplicationEvent(IdMixin, CreatedMixin, Base):
+    """The history of an application. Rows are only added."""
+
+    __tablename__ = "application_events"
+    __table_args__ = (
+        CheckConstraint("by IN ('agent', 'user')", name="by"),
+        Index("ix_application_events_user_id_created_at", "user_id", "created_at"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    application_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("applications.id", ondelete="CASCADE"), index=True
+    )
+    # A status or a stage, or what else happened, such as `interview_added`.
+    kind: Mapped[str] = mapped_column(String(20))
+    by: Mapped[str] = mapped_column(String(5))
+    # When it happened, if the user says that it was on another day than it was entered.
+    happened_on: Mapped[date | None] = mapped_column(Date)
+    note: Mapped[str | None] = mapped_column(EncryptedJSON)
+
+
+class Interview(IdMixin, TimestampMixin, Base):
+    """An appointment or a deadline that belongs to an application."""
+
+    __tablename__ = "interviews"
+    __table_args__ = (
+        CheckConstraint("kind IN ('phone', 'video', 'onsite', 'assessment', 'other')", name="kind"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    application_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("applications.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(10))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    minutes: Mapped[int | None] = mapped_column(Integer)
+    details: Mapped[dict] = mapped_column(EncryptedJSON)  # {place, people, notes}
+    # Reminders go out a day and an hour before. These say which have.
+    day_reminder_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    hour_reminder_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ApplicationAttempt(IdMixin, CreatedMixin, Base):

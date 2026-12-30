@@ -4,7 +4,7 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -13,7 +13,9 @@ from app.core.errors import ApiError, not_found
 from app.models import (
     Application,
     ApplicationAttempt,
+    ApplicationEvent,
     ApplySettings,
+    Interview,
     Job,
     JobMatch,
     Resume,
@@ -29,7 +31,9 @@ from app.schemas.applying import (
     ApplicationSummary,
     Check,
     Confirmation,
+    EventOut,
     Form,
+    InterviewOut,
     JobSnapshot,
     QuestionOut,
     ResumeUsed,
@@ -37,7 +41,7 @@ from app.schemas.applying import (
 from app.services import audit
 from app.services.applying.answers import Known, can_save, country_name, problem, save
 from app.services.applying.decide import is_open
-from app.services.applying.states import LEASE, WORKING, move
+from app.services.applying.states import LEASE, WORKING, move, record
 from app.services.discovery.jobs import get_job
 from app.services.matching.service import load_person
 from app.services.notifications import settle
@@ -78,7 +82,7 @@ def add(
     trigger: str,
 ) -> uuid.UUID | None:  # fmt: skip
     """Queue an application for a job. Nothing if there is one already. Does not commit."""
-    return db.scalar(
+    made = db.scalar(
         insert(Application)
         .values(
             id=uuid.uuid4(),
@@ -90,10 +94,17 @@ def add(
             url=job.apply_url or job.url,
             platform=job.source.ats,
             snapshot=_snapshot(job, follow.name, match),
+            title=job.title,
+            company=follow.name,
+            countries=job.countries,
         )
         .on_conflict_do_nothing(index_elements=["user_id", "job_id"])
         .returning(Application.id)
     )
+    if made:
+        by = "agent" if trigger == "automatic" else "user"
+        record(db, db.get_one(Application, made), "queued", by)
+    return made
 
 
 def request(db: Session, user_id: uuid.UUID, job_id: uuid.UUID) -> uuid.UUID:
@@ -150,7 +161,7 @@ def _sent(db: Session, app: Application) -> bool:
 
 
 def _queue(db: Session, app: Application) -> None:
-    move(db, app, "queued", None)
+    move(db, app, "queued", None, "user")
     app.requested_at, app.lease_until, app.checks = datetime.now(UTC), None, None
 
 
@@ -170,24 +181,30 @@ def cancel(db: Session, user_id: uuid.UUID, application_id: uuid.UUID) -> None:
         raise ApiError(409, "not_now", "This application was sent already.")
     if app.status in WORKING and _sent(db, app):
         raise ApiError(409, "being_sent", "The application is being sent right now.")
-    move(db, app, "cancelled", None)
+    move(db, app, "cancelled", None, "user")
     app.lease_until = None
     audit.record(db, "application.cancelled", user_id, application_id=str(app.id))
     db.commit()
 
 
-def report(db: Session, user_id: uuid.UUID, application_id: uuid.UUID, sent: bool) -> None:
+def report(
+    db: Session,
+    user_id: uuid.UUID,
+    application_id: uuid.UUID,
+    sent: bool,
+    sent_at: datetime | None = None,
+) -> None:
     """The user says what became of it, when only they can know."""
     app = get(db, user_id, application_id, lock=True)
     if app.status not in ("unclear", *AGAIN):
         raise ApiError(409, "not_now", "This application does not wait for that.")
     now = datetime.now(UTC)
     if sent:
-        app.submitted_at, app.confirmed_by = now, "user"
-        move(db, app, "submitted", None)
+        app.submitted_at, app.confirmed_by = sent_at or now, "user"
+        move(db, app, "submitted", None, "user")
         settle(db, user_id, f"application:{app.id}:")  # they know
     elif app.status == "unclear":
-        move(db, app, "failed", "You said that it did not arrive. You can try again.")
+        move(db, app, "failed", "You said that it did not arrive. You can try again.", "user")
         settle(db, user_id, f"application:{app.id}:")
     audit.record(db, "application.reported", user_id, application_id=str(app.id), sent=sent)
     db.commit()
@@ -251,10 +268,12 @@ def _summary(app: Application) -> dict:
     return {
         "id": app.id,
         "job_id": app.job_id,
-        "title": app.snapshot["title"],
-        "company": app.snapshot["company"],
+        "title": app.title,
+        "company": app.company,
         "locations": app.snapshot["locations"],
         "status": app.status,
+        "stage": app.stage,
+        "manual": app.trigger == "manual",
         "automatic": app.trigger == "automatic",
         "message": app.message,
         "open_questions": _open_count(app),
@@ -262,16 +281,6 @@ def _summary(app: Application) -> dict:
         "confirmed_by": app.confirmed_by,
         "updated_at": app.updated_at,
     }
-
-
-def list_all(db: Session, user_id: uuid.UUID) -> list[ApplicationSummary]:
-    rows = db.scalars(
-        select(Application)
-        .where(Application.user_id == user_id)
-        .order_by(Application.updated_at.desc())
-        .limit(500)
-    )
-    return [ApplicationSummary(**_summary(row)) for row in rows]
 
 
 def for_job(db: Session, user_id: uuid.UUID, job_id: uuid.UUID) -> ApplicationSummary | None:
@@ -348,8 +357,40 @@ def read(db: Session, user: User, application_id: uuid.UUID) -> ApplicationOut:
         confirmation=Confirmation.model_validate(app.confirmation) if app.confirmation else None,
         has_filled_picture="filled" in pictures,
         has_confirmation_picture="confirmation" in pictures,
+        notes=app.notes,
+        follow_up_on=app.follow_up_on,
+        follow_up_note=app.follow_up_note,
+        history=history(db, app.id),
+        interviews=interviews_of(db, app.id),
         details=_details(db, user, questions) if app.status == "by_hand" else [],
     )
+
+
+def history(db: Session, application_id: uuid.UUID) -> list[EventOut]:
+    rows = db.scalars(
+        select(ApplicationEvent)
+        .where(ApplicationEvent.application_id == application_id)
+        .order_by(ApplicationEvent.created_at.desc())
+        .limit(200)
+    )
+    return [
+        EventOut(
+            id=e.id, kind=e.kind, by=e.by, at=e.created_at, happened_on=e.happened_on, note=e.note
+        )
+        for e in rows
+    ]
+
+
+def interviews_of(db: Session, application_id: uuid.UUID) -> list[InterviewOut]:
+    rows = db.scalars(
+        select(Interview)
+        .where(Interview.application_id == application_id)
+        .order_by(Interview.starts_at)
+    )
+    return [
+        InterviewOut(id=i.id, kind=i.kind, starts_at=i.starts_at, minutes=i.minutes, **i.details)
+        for i in rows
+    ]
 
 
 def picture(db: Session, user_id: uuid.UUID, application_id: uuid.UUID, name: str) -> bytes:
@@ -464,13 +505,15 @@ def settings_of(db: Session, user_id: uuid.UUID, lock: bool = False) -> ApplySet
 
 def stop_automatic(db: Session, user_id: uuid.UUID) -> None:
     """Take back what the agent has queued by itself. Does not commit."""
-    db.execute(
-        update(Application)
+    queued = db.scalars(
+        select(Application)
         .where(
             Application.user_id == user_id,
             Application.status == "queued",
             Application.trigger == "automatic",
             Application.form.is_(None),  # not those that the user has worked on
         )
-        .values(status="cancelled", message=None)
+        .with_for_update()
     )
+    for app in queued:
+        move(db, app, "cancelled", None, "user")

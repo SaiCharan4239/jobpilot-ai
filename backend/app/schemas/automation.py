@@ -117,6 +117,9 @@ class EmailSettings(Strict):
     alert_sponsorship: bool
     alert_resumes: bool
     alert_applications: bool
+    include_reminders: bool
+    alert_submissions: bool
+    alert_reminders: bool
 
     @model_validator(mode="after")
     def _fit_frequency(self) -> "EmailSettings":

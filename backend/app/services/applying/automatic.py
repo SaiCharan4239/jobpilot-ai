@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.core.db import SessionLocal
 from app.core.errors import ApiError
-from app.models import Application, ApplySettings, Job, JobMatch, UserPreferences
+from app.models import Application, ApplySettings, Job, JobMatch, UserCompany, UserPreferences
 from app.schemas.applying import ApplySettingsIn, ApplySettingsOut
 from app.services import audit
 from app.services.applying.service import _has_resume, add, settings_of, stop_automatic
@@ -115,6 +115,12 @@ def apply_for(user_id: uuid.UUID, now: datetime | None = None) -> int:
             )
             .correlate(Job)
         )
+        entered = exists().where(
+            Application.user_id == user_id,
+            Application.job_id.is_(None),
+            func.lower(Application.company) == func.lower(UserCompany.name),
+            func.lower(Application.title) == func.lower(Job.title),
+        )
         found = db.execute(
             open_jobs_of(user_id)
             .where(
@@ -128,6 +134,7 @@ def apply_for(user_id: uuid.UUID, now: datetime | None = None) -> int:
                     ),
                 ),
                 ~done_before,
+                ~entered,
             )
             .order_by(JobMatch.score.desc(), Job.first_seen_at.desc(), Job.id)
             .limit(200)

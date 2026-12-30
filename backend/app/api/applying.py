@@ -1,7 +1,7 @@
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Response
+from fastapi import APIRouter, BackgroundTasks, Query, Response
 
 from app.api.deps import CurrentUser, Db
 from app.api.resumes import download_response
@@ -12,14 +12,22 @@ from app.schemas.applying import (
     AnswersIn,
     ApplicationOut,
     ApplicationSummary,
+    AppliedIn,
     ApplySettingsIn,
     ApplySettingsOut,
+    InterviewIn,
     LiveEvents,
+    ManualIn,
     OutcomeIn,
     SavedAnswerIn,
     SavedAnswerOut,
+    StageIn,
+    TrackerFilters,
+    TrackerPage,
+    TrackingIn,
+    UpcomingItem,
 )
-from app.services.applying import automatic, bank, live, service
+from app.services.applying import automatic, bank, live, service, tracking
 from app.worker import tasks as work
 from app.worker.dispatch import dispatch
 
@@ -27,8 +35,74 @@ router = APIRouter(tags=["applications"])
 
 
 @router.get("/applications")
-def list_all(user: CurrentUser, db: Db) -> list[ApplicationSummary]:
-    return service.list_all(db, user.id)
+def list_all(filters: Annotated[TrackerFilters, Query()], user: CurrentUser, db: Db) -> TrackerPage:
+    """Applications, and jobs on the shortlist that have none yet."""
+    return tracking.tracker(db, user.id, filters)
+
+
+@router.post("/applications", status_code=201)
+def add(body: ManualIn, user: CurrentUser, db: Db) -> ApplicationOut:
+    """Keep track of an application that JobPilot did not send."""
+    return service.read(db, user, tracking.add_manual(db, user.id, body))
+
+
+@router.get("/applications/upcoming")
+def upcoming(user: CurrentUser, db: Db) -> list[UpcomingItem]:
+    """Interviews and follow-ups of the next two weeks."""
+    return tracking.upcoming(db, user.id)
+
+
+@router.post("/jobs/{job_id}/application/applied", status_code=201)
+def applied(job_id: uuid.UUID, body: AppliedIn, user: CurrentUser, db: Db) -> ApplicationOut:
+    """The user applied on their own, so the agent does not."""
+    made = tracking.applied_by_hand(db, user.id, job_id, body.applied_on)
+    return service.read(db, user, made)
+
+
+@router.patch("/applications/{application_id}")
+def change(
+    application_id: uuid.UUID, body: TrackingIn, user: CurrentUser, db: Db
+) -> ApplicationOut:
+    """Notes, the reference and the follow-up. Only what is named is changed."""
+    tracking.change(db, user.id, application_id, body)
+    return service.read(db, user, application_id)
+
+
+@router.delete("/applications/{application_id}", status_code=204)
+def delete(application_id: uuid.UUID, user: CurrentUser, db: Db) -> None:
+    tracking.delete(db, user.id, application_id)
+
+
+@router.post("/applications/{application_id}/stage")
+def stage(application_id: uuid.UUID, body: StageIn, user: CurrentUser, db: Db) -> ApplicationOut:
+    tracking.set_stage(db, user.id, application_id, body)
+    return service.read(db, user, application_id)
+
+
+@router.post("/applications/{application_id}/followed-up")
+def followed_up(application_id: uuid.UUID, user: CurrentUser, db: Db) -> ApplicationOut:
+    tracking.followed_up(db, user.id, application_id)
+    return service.read(db, user, application_id)
+
+
+@router.post("/applications/{application_id}/interviews", status_code=201)
+def add_interview(
+    application_id: uuid.UUID, body: InterviewIn, user: CurrentUser, db: Db
+) -> ApplicationOut:
+    tracking.add_interview(db, user.id, application_id, body)
+    return service.read(db, user, application_id)
+
+
+@router.put("/interviews/{interview_id}")
+def change_interview(
+    interview_id: uuid.UUID, body: InterviewIn, user: CurrentUser, db: Db
+) -> ApplicationOut:
+    return service.read(db, user, tracking.change_interview(db, user.id, interview_id, body))
+
+
+@router.delete("/interviews/{interview_id}")
+def delete_interview(interview_id: uuid.UUID, user: CurrentUser, db: Db) -> ApplicationOut:
+    return service.read(db, user, tracking.delete_interview(db, user.id, interview_id))
 
 
 @router.get("/jobs/{job_id}/application")

@@ -5,12 +5,12 @@ import Link from "next/link";
 import useSWR from "swr";
 import { RouteLine, type Stop } from "@/components/route-line";
 import { Button } from "@/components/ui/button";
-import { NEEDS_YOU, STATUS } from "@/lib/applications";
+import { INTERVIEWS, STATUS } from "@/lib/applications";
 import { LoadError, Loading, PageHeader } from "@/components/ui/page";
-import { errorMessage, fetcher, type Application, type Automation, type EmailOverview, type JobSummary, type Resume, type ShortlistItem } from "@/lib/api";
+import { errorMessage, fetcher, type Automation, type EmailOverview, type JobSummary, type Resume, type ShortlistItem, type TrackerPage, type UpcomingItem } from "@/lib/api";
 import { countryName } from "@/lib/reference";
 import { useProfile } from "@/lib/use-profile";
-import { formatDate, formatIn } from "@/lib/utils";
+import { formatDate, formatDay, formatIn, localDay } from "@/lib/utils";
 
 const PAGES = { profile: "/profile", preferences: "/preferences", resumes: "/resumes" };
 
@@ -19,10 +19,11 @@ export default function DashboardPage() {
   const resumes = useSWR<Resume[]>("/resumes", fetcher);
   const jobs = useSWR<JobSummary>("/jobs/summary", fetcher);
   const shortlist = useSWR<ShortlistItem[]>("/shortlist", fetcher);
-  const applications = useSWR<Application[]>("/applications", fetcher);
+  const applications = useSWR<TrackerPage>("/applications?state=needs_you&page_size=10", fetcher);
+  const upcoming = useSWR<UpcomingItem[]>("/applications/upcoming", fetcher);
   const automation = useSWR<Automation>("/automation", fetcher);
   const email = useSWR<EmailOverview>("/email?limit=1", fetcher);
-  const error = profile.error ?? resumes.error ?? jobs.error ?? shortlist.error ?? applications.error ?? automation.error ?? email.error;
+  const error = profile.error ?? resumes.error ?? jobs.error ?? shortlist.error ?? applications.error ?? upcoming.error ?? automation.error ?? email.error;
   if (error) {
     return (
       <LoadError
@@ -33,13 +34,14 @@ export default function DashboardPage() {
           void jobs.mutate();
           void shortlist.mutate();
           void applications.mutate();
+          void upcoming.mutate();
           void automation.mutate();
           void email.mutate();
         }}
       />
     );
   }
-  if (!profile.data || !resumes.data || !jobs.data || !shortlist.data || !applications.data || !automation.data || !email.data) return <Loading />;
+  if (!profile.data || !resumes.data || !jobs.data || !shortlist.data || !applications.data || !upcoming.data || !automation.data || !email.data) return <Loading />;
 
   const { profile: doc, preferences: prefs, completeness, version_no, updated_at } = profile.data;
   const open = (page: string) => completeness.missing.filter((m) => m.page === page).length;
@@ -57,7 +59,9 @@ export default function DashboardPage() {
     { label: "Set preferences", detail: count(open("preferences")), done: !open("preferences"), href: "/preferences" },
   ];
   const waiting = shortlist.data.filter((s) => !s.closed && ["choose", "failed", "review"].includes(s.status));
-  const needed = applications.data.filter((a) => NEEDS_YOU.includes(a.status));
+  const { items: needed, counts } = applications.data;
+  const reached = (...states: string[]) => states.reduce((sum, s) => sum + (counts[s] ?? 0), 0);
+  const today = localDay();
   const { timezone } = automation.data;
   const nextSearch = automation.data.paused
     ? undefined
@@ -102,10 +106,10 @@ export default function DashboardPage() {
           <h2 className="text-lg font-bold">Waiting for you</h2>
           <ul className="mt-2 divide-y border-y">
             {needed.map((a) => (
-              <li key={a.id}>
-                <Link href={`/applications/${a.id}`} className="flex min-h-11 items-center justify-between gap-3 py-2 hover:text-primary">
+              <li key={a.application_id}>
+                <Link href={`/applications/${a.application_id}`} className="flex min-h-11 items-center justify-between gap-3 py-2 hover:text-primary">
                   <span className="min-w-0">
-                    <span className="font-semibold">{STATUS[a.status].label}</span>: {a.title}, {a.company}
+                    <span className="font-semibold">{STATUS[a.status!].label}</span>: {a.title}, {a.company}
                   </span>
                   <ArrowRight className="size-4 shrink-0" />
                 </Link>
@@ -120,6 +124,27 @@ export default function DashboardPage() {
                   <span className="min-w-0">
                     <span className="font-semibold">{s.status === "review" ? "Approve a resume" : "Choose a resume"}</span> for{" "}
                     {s.title}, {s.company}
+                  </span>
+                  <ArrowRight className="size-4 shrink-0" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {upcoming.data.length > 0 && (
+        <section className="mt-10">
+          <h2 className="text-lg font-bold">Coming up</h2>
+          <ul className="mt-2 divide-y border-y">
+            {upcoming.data.map((u) => (
+              <li key={u.application_id + u.kind + (u.starts_at ?? "")}>
+                <Link href={`/applications/${u.application_id}`} className="flex min-h-11 items-center justify-between gap-3 py-2 hover:text-primary">
+                  <span className="min-w-0">
+                    <span className="font-semibold">
+                      {u.starts_at ? formatDate(u.starts_at, true) : u.on! < today ? `Since ${formatDay(u.on!)}` : u.on === today ? "Today" : formatDay(u.on!)}
+                    </span>
+                    : {u.kind === "follow_up" ? "Follow up" : INTERVIEWS[u.kind]}, {u.title}, {u.company}
                   </span>
                   <ArrowRight className="size-4 shrink-0" />
                 </Link>
@@ -154,7 +179,7 @@ export default function DashboardPage() {
               <dt>Applications sent</dt>
               <dd className="font-semibold tabular-nums">
                 <Link href="/applications" className="underline underline-offset-4 hover:text-primary">
-                  {applications.data.filter((a) => a.status === "submitted").length}
+                  {reached("applied", "assessment", "interview", "offer", "rejected", "withdrawn")}
                 </Link>
               </dd>
             </div>

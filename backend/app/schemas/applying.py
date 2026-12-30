@@ -1,10 +1,10 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints
+from pydantic import AwareDatetime, Field, StringConstraints
 
-from app.schemas.common import Required, Strict
+from app.schemas.common import Country, OptShort, OptText, OptUrl, Required, Strict
 
 FieldKind = Literal[
     "text",
@@ -119,6 +119,10 @@ ApplicationStatus = Literal[
 ]
 
 
+Stage = Literal["applied", "assessment", "interview", "offer", "rejected", "withdrawn"]
+InterviewKind = Literal["phone", "video", "onsite", "assessment", "other"]
+
+
 class QuestionOut(Strict):
     field: FormField
     value: Value
@@ -137,12 +141,42 @@ class ApplicationSummary(Strict):
     company: str
     locations: list[str]
     status: ApplicationStatus
+    stage: Stage | None  # once it was sent
+    manual: bool  # entered by the user, not sent by JobPilot
     automatic: bool
     message: str | None
     open_questions: int
     submitted_at: datetime | None
     confirmed_by: Literal["website", "user"] | None
     updated_at: datetime
+
+
+class EventOut(Strict):
+    id: uuid.UUID
+    kind: str
+    by: Literal["agent", "user"]
+    at: datetime
+    happened_on: date | None
+    note: str | None
+
+
+class InterviewIn(Strict):
+    kind: InterviewKind
+    starts_at: AwareDatetime  # for an assessment, when it is due
+    minutes: Annotated[int, Field(ge=5, le=1440)] | None = None
+    place: OptText = None  # an address, a link or a phone number
+    people: OptText = None
+    notes: OptText = None
+
+
+class InterviewOut(Strict):
+    id: uuid.UUID
+    kind: InterviewKind
+    starts_at: datetime
+    minutes: int | None
+    place: str | None
+    people: str | None
+    notes: str | None
 
 
 class ApplicationOut(ApplicationSummary):
@@ -157,6 +191,11 @@ class ApplicationOut(ApplicationSummary):
     confirmation: Confirmation | None
     has_filled_picture: bool
     has_confirmation_picture: bool
+    notes: str | None
+    follow_up_on: date | None
+    follow_up_note: str | None
+    history: list[EventOut]
+    interviews: list[InterviewOut]
     # For applying by hand: label and value.
     details: list[tuple[str, str]]
 
@@ -173,6 +212,100 @@ class AnswersIn(Strict):
 
 class OutcomeIn(Strict):
     sent: bool
+
+
+class ManualIn(Strict):
+    """An application that JobPilot did not send."""
+
+    title: Annotated[str, StringConstraints(min_length=1, max_length=300)]
+    company: Required
+    location: OptShort = None
+    countries: Annotated[list[Country], Field(max_length=20)] = []
+    url: OptUrl = None
+    applied_on: date
+    stage: Stage = "applied"
+    reference: OptShort = None
+    notes: OptText = None
+
+
+class AppliedIn(Strict):
+    """The user applied for a job of JobPilot by themselves."""
+
+    applied_on: date
+
+
+class StageIn(Strict):
+    stage: Stage
+    happened_on: date | None = None
+    note: OptText = None
+
+
+class TrackingIn(Strict):
+    """Only what is named is changed."""
+
+    notes: OptText = None
+    reference: OptShort = None
+    follow_up_on: date | None = None
+    follow_up_note: OptText = None
+
+
+State = Literal[
+    "shortlisted",
+    "resume_pending",
+    "resume_approved",
+    "in_progress",
+    "needs_you",
+    "cancelled",
+    "applied",
+    "assessment",
+    "interview",
+    "offer",
+    "rejected",
+    "withdrawn",
+]
+
+
+class TrackerFilters(Strict):
+    q: Annotated[str, StringConstraints(max_length=200)] = ""
+    state: Annotated[list[State], Field(max_length=12)] = []
+    country: Annotated[list[Country], Field(max_length=50)] = []
+    sort: Literal["attention", "newest", "applied", "company", "title"] = "attention"
+    page: Annotated[int, Field(ge=1, le=10_000)] = 1
+    page_size: Annotated[int, Field(ge=1, le=100)] = 25
+
+
+class TrackerRow(Strict):
+    application_id: uuid.UUID | None  # none yet for a job that is only on the shortlist
+    job_id: uuid.UUID | None
+    title: str
+    company: str
+    countries: list[str]
+    state: State
+    status: ApplicationStatus | None
+    message: str | None
+    automatic: bool
+    manual: bool
+    submitted_at: datetime | None
+    updated_at: datetime
+    next_interview_at: datetime | None
+    follow_up_on: date | None
+
+
+class TrackerPage(Strict):
+    items: list[TrackerRow]
+    total: int
+    counts: dict[str, int]  # of all rows, by state
+    countries: list[str]
+
+
+class UpcomingItem(Strict):
+    application_id: uuid.UUID
+    title: str
+    company: str
+    kind: InterviewKind | Literal["follow_up"]
+    starts_at: datetime | None
+    on: date | None
+    note: str | None
 
 
 class LiveEvent(Strict):

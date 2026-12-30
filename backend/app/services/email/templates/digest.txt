@@ -27,6 +27,22 @@ APPLICATIONS SENT
 {% endfor %}
 
 {% endif %}
+{% if applications.changes %}
+APPLICATION UPDATES
+{% for a in applications.changes %}
+* {{ a.name }}: {{ a.stage }}
+  {{ a.url }}
+{% endfor %}
+
+{% endif %}
+{% if reminders %}
+COMING UP
+{% for r in reminders %}
+* {{ r.when }}: {{ r.what }}, {{ r.name }}
+  {{ r.url }}
+{% endfor %}
+
+{% endif %}
 {% if applications.waiting %}
 APPLICATIONS WAITING FOR YOU
 {% for a in applications.waiting %}

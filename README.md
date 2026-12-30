@@ -15,7 +15,8 @@ For each job there is your resume as it is or a version tailored to the job.
 JobPilot also applies: press "Apply for me" on a job, or switch on automatic applying with a lowest score and a
 daily limit. It fills in the company's form, checks every answer and sends it without asking for approval. It
 stops and asks when an answer is missing or uncertain, or when the website wants to see a person, and it calls an
-application sent only when the website confirms it. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for what is done and what comes next, and
+application sent only when the website confirms it. The Applications page follows every job from the
+shortlist to the offer, with interviews, follow-ups, notes and reminders. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for what is done and what comes next, and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how it works.
 
 ## Run it with Docker
