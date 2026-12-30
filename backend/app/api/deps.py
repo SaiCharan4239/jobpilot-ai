@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.errors import ApiError
+from app.core.ratelimit import enforce
 from app.models import User, UserSession
 from app.services.auth import resolve_session
 
@@ -19,6 +20,8 @@ def current_auth(
     found = resolve_session(db, token) if token else None
     if found is None:
         raise ApiError(401, "not_logged_in", "Log in to continue.")
+    # Far more than the pages need, and little enough that one account cannot slow down the rest.
+    enforce("requests", str(found[0].id), 1500, 60)
     return found
 
 

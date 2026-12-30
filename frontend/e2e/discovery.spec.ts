@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { signUp, uniqueEmail } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { signUp, uniqueEmail, test } from "./helpers";
 
 // Invented jobs, served by fake-ats.mjs.
 const job = (id: string, title: string, more = {}) => ({

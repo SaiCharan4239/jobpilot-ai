@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { emailedLink, PASSWORD, signUp, uniqueEmail } from "./helpers";
+import { emailedLink, PASSWORD, signUp, uniqueEmail, test } from "./helpers";
 
 const RESUME = join(__dirname, "sample-resume.pdf"); // a fictional person
 
@@ -15,6 +15,9 @@ test("new user: sign up, upload a resume, review it, complete the profile", asyn
   await signUp(page, uniqueEmail("ana"));
 
   await page.goto("/resumes");
+  const large = { name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(6 * 1024 * 1024) };
+  await page.locator("input[type=file]").setInputFiles(large);
+  await expect(page.getByText("The file is larger than 5 MB.")).toBeVisible();
   await page.locator("input[type=file]").setInputFiles(RESUME);
   await expect(page.getByText("This is what we read from your resume")).toBeVisible();
   await expect(page.getByLabel("Employer").first()).toHaveValue("Northwind Pay");

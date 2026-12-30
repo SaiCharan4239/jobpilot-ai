@@ -181,6 +181,27 @@ def test_the_agent_applies_without_asking(ana, site):
 
 
 @needs_browser
+def test_a_sent_application_stays_as_it_was(ana, site):
+    settings(ana, tailor=False)
+    sent = apply(ana, add_job(f"{site.url}/simple"))
+    assert sent["status"] == "submitted", sent["message"]
+    personal = PROFILE["personal"] | {"full_name": "Anna Novak"}
+    change = {"base_version": 2, "personal": personal}
+    r = ana.patch("/api/profile", json=change)
+    assert r.status_code == 200, r.text
+    resume = ana.get("/api/resumes").json()[0]["id"]
+    new = {"file": ("New CV.pdf", pdf(["Anna Novak", "Skills", "Go"]))}
+    assert ana.post(f"/api/resumes/{resume}/file", files=new).status_code == 201
+    path = f"/api/applications/{sent['id']}"
+    assert ana.get(path).json() == sent
+    assert ana.delete(f"/api/resumes/{resume}").status_code == 204
+    assert ana.get(f"{path}/resume").content == CV
+    now = ana.get(path).json()
+    assert (now["questions"], now["checks"]) == (sent["questions"], sent["checks"])
+    assert len(site.sent) == 1
+
+
+@needs_browser
 def test_a_tailored_resume_is_made_and_sent(ana, site):
     app = apply(ana, add_job(f"{site.url}/behind-a-button"))
     assert app["status"] == "submitted", app["message"]

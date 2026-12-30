@@ -1,6 +1,6 @@
 [project]
 name = "jobpilot-backend"
-version = "0.5.0"
+version = "1.0.0"
 description = "JobPilot AI API"
 requires-python = ">=3.12"
 dependencies = [

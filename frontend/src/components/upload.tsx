@@ -20,6 +20,11 @@ export function UploadButton({
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   async function send(file: File) {
+    // The server refuses it too, but only after a long upload.
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("The file is larger than 5 MB.");
+      return;
+    }
     const form = new FormData();
     form.append("file", file);
     setBusy(true);

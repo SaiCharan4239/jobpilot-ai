@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { signUp, uniqueEmail } from "./helpers";
+import { expect } from "@playwright/test";
+import { signUp, uniqueEmail, test } from "./helpers";
 
 const HEADERS = { origin: "http://localhost:3100" };
 
