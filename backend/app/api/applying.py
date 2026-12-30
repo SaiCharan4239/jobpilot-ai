@@ -15,6 +15,9 @@ from app.schemas.applying import (
     AppliedIn,
     ApplySettingsIn,
     ApplySettingsOut,
+    ApplySetup,
+    ApplySetupOut,
+    AutomaticOut,
     InterviewIn,
     LiveEvents,
     ManualIn,
@@ -27,7 +30,7 @@ from app.schemas.applying import (
     TrackingIn,
     UpcomingItem,
 )
-from app.services.applying import automatic, bank, live, service, tracking
+from app.services.applying import automatic, bank, live, service, setup, tracking
 from app.worker import tasks as work
 from app.worker.dispatch import dispatch
 
@@ -207,6 +210,27 @@ def write_settings(
     if automatic.write_settings(db, user.id, body):
         tasks.add_task(dispatch, work.apply_automatically, str(user.id), here=False)
     return automatic.read_settings(db, user.id)
+
+
+@router.get("/jobs/{job_id}/automatic")
+def automatic_for_job(job_id: uuid.UUID, user: CurrentUser, db: Db) -> AutomaticOut:
+    """Whether automatic applying takes this job, and why not."""
+    return automatic.explain(db, user.id, job_id)
+
+
+@router.get("/apply-setup")
+def read_setup(user: CurrentUser, db: Db) -> ApplySetupOut:
+    return setup.read(db, user)
+
+
+@router.put("/apply-setup")
+def write_setup(
+    body: ApplySetup, user: CurrentUser, db: Db, tasks: BackgroundTasks
+) -> ApplySetupOut:
+    """Store the answers in the profile, the preferences and the answer bank."""
+    if setup.write(db, user, body):
+        tasks.add_task(dispatch, work.score_jobs, str(user.id))
+    return setup.read(db, user)
 
 
 @router.get("/answers")

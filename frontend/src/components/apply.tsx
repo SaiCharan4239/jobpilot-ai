@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
-import { api, errorMessage, fetcher, type Application, type JobDetail } from "@/lib/api";
+import { api, errorMessage, fetcher, type Application, type AutomaticState, type JobDetail } from "@/lib/api";
 import { badgeOf, forgetLists, refreshFor } from "@/lib/applications";
 import { localDay } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -104,5 +104,33 @@ export function ApplyButton({ job }: { job: JobDetail }) {
         )}
       </Dialog>
     </>
+  );
+}
+
+/** Says whether automatic applying takes this job, and if not, every reason. */
+export function AutomaticNote({ job }: { job: JobDetail }) {
+  const { data } = useSWR<AutomaticState>(`/jobs/${job.id}/automatic`, fetcher);
+  if (!data || data.state === "done") return null;
+  const title = {
+    off: "Automatic applying is off",
+    blocked: "Automatic applying cannot start",
+    skipped: "Automatic applying skips this job",
+    waiting: "Automatic applying takes this job once the 24-hour limit allows it",
+    next: "Automatic applying takes this job at its next look, within half an hour",
+  }[data.state];
+  return (
+    <section aria-label="Automatic applying" className="mb-6 rounded-lg border p-5 text-sm">
+      <h2 className="font-semibold">{title}</h2>
+      {data.reasons.length > 0 && (
+        <ul className="mt-1 list-disc pl-5">
+          {data.reasons.map((reason) => (
+            <li key={reason}>{reason}</li>
+          ))}
+        </ul>
+      )}
+      <Link href="/applications/settings" className="mt-2 inline-block font-semibold underline underline-offset-4">
+        {data.visa ? "Choose how visas count" : "How JobPilot applies"}
+      </Link>
+    </section>
   );
 }

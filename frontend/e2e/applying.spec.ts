@@ -37,6 +37,7 @@ async function setUp(page: Page, name: string, form: string, fullName = "Lena Ha
   await page.getByRole("button", { name: "Add company" }).click();
   await page.getByRole("link", { name: "1 open job" }).click();
   await page.getByRole("link", { name: "Glass Engineer" }).click();
+  await page.waitForURL(/\/jobs\/[0-9a-f-]{36}/);
   return board;
 }
 
@@ -88,6 +89,42 @@ test("a long name is split once, and kept in the profile", async ({ page }) => {
   await expect(page.getByLabel("Last name")).toHaveValue("Sofia Hartwig");
 });
 
+test("common answers are given once, and an emailed code goes in a box", async ({ page }) => {
+  test.setTimeout(120_000);
+  const board = await setUp(page, "ida", "code");
+  const headers = { origin: "http://localhost:3100" };
+  const now = await (await page.request.get("/api/profile")).json();
+  const data = { base_version: now.version_no, preferences: { ...now.preferences, target_countries: ["DE"] } };
+  expect((await page.request.patch("/api/profile", { headers, data })).ok()).toBeTruthy();
+  const job = page.url();
+
+  await page.goto("/applications");
+  await page.getByRole("link", { name: "Answer them once" }).click();
+  await expect(page.getByLabel("First name")).toHaveValue("Lena");
+  await page.getByLabel("Phone number").fill("+49 151 2345678");
+  await page.getByLabel("City you live in").fill("Berlin");
+  await page.getByLabel("Country you live in").selectOption("DE");
+  await page.getByLabel("Notice period").fill("60 days");
+  await page.getByLabel("Earliest start date").fill("1 March");
+  await page.getByLabel("How did you hear about the job?").fill("Company website");
+  await page.getByLabel("Would you move for a job?").selectOption("true");
+  await page.getByLabel("May you work in Germany?").selectOption("free");
+  await page.getByLabel("Expected salary in Germany").fill("80000 EUR");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Everything here is answered")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  await page.goto("/answers");
+  await expect(page.getByText("80000 EUR")).toBeVisible();
+
+  await page.goto(job);
+  await page.getByRole("button", { name: "Apply for me" }).click();
+  await page.getByRole("button", { name: "Check and send" }).click();
+  await page.getByLabel("Code from Glassworks").fill("K7QX", { timeout: 40_000 });
+  await page.getByRole("button", { name: "Enter code and send" }).click();
+  await expect(page.getByText("The website confirmed it on")).toBeVisible({ timeout: 40_000 });
+  expect(await sent(page, board)).toHaveLength(1);
+});
+
 test("the user solves the website's check in the app", async ({ page }) => {
   test.setTimeout(120_000);
   const board = await setUp(page, "noor", "check");
@@ -115,4 +152,27 @@ test("automatic applying is off until it is switched on", async ({ page }) => {
   await page.getByRole("button", { name: "Save changes" }).click();
   // Without a resume it cannot apply for anything, and says so.
   await expect(page.getByText("Upload a resume first.")).toBeVisible();
+});
+
+test("a job says why automatic applying skips it", async ({ page }) => {
+  await setUp(page, "uma", "plain");
+  const job = page.url();
+  const headers = { origin: "http://localhost:3100" };
+  const now = await (await page.request.get("/api/profile")).json();
+  const data = { base_version: now.version_no, preferences: { ...now.preferences, target_roles: ["Glass Engineer"] } };
+  expect((await page.request.patch("/api/profile", { headers, data })).ok()).toBeTruthy();
+  await page.reload();
+  const note = page.getByRole("region", { name: "Automatic applying" });
+  await expect(note.getByText("Automatic applying is off")).toBeVisible();
+  await note.getByRole("link", { name: "How JobPilot applies" }).click();
+  await page.getByLabel("Lowest match score").fill("100");
+  await page.getByLabel("Jobs in countries where you need a visa").selectOption("any");
+  await page.getByLabel("Apply for the best matches by itself").check();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Changes saved")).toBeVisible();
+  await page.goto(job);
+  await expect(note.getByText("Automatic applying skips this job")).toBeVisible();
+  await expect(note.getByRole("listitem").first()).toBeVisible();
+  await page.goto("/applications/settings");
+  await expect(page.getByLabel("Jobs in countries where you need a visa")).toHaveValue("any");
 });

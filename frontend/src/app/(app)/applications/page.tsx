@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, FieldErrorContext, Input, Select, Textarea } from "@/components/ui/fields";
 import { Badge, LoadError, Loading, PageHeader } from "@/components/ui/page";
-import { api, ApiError, errorMessage, fetcher, type ApplicationDetail, type ApplySettings, type FieldErrors, type TrackerPage, type TrackerRow } from "@/lib/api";
+import { api, ApiError, errorMessage, fetcher, type ApplicationDetail, type ApplySettings, type ApplySetup, type FieldErrors, type TrackerPage, type TrackerRow } from "@/lib/api";
 import { forgetLists, refreshFor, STAGES, STATES, STATUS } from "@/lib/applications";
 import { COUNTRIES, countryName } from "@/lib/reference";
 import { cn, formatDate, formatDay, localDay } from "@/lib/utils";
@@ -44,6 +44,7 @@ function Applications() {
     refreshInterval: (page) => refreshFor((page?.items ?? []).map((a) => a.status ?? undefined)),
   });
   const settings = useSWR<ApplySettings>("/apply-settings", fetcher);
+  const setup = useSWR<ApplySetup>("/apply-setup", fetcher);
 
   function show(search: string) {
     setQuery(search);
@@ -83,6 +84,20 @@ function Applications() {
           {s.automatic
             ? `Automatic applying is on: jobs with a match of ${s.min_score}% or more, up to ${s.daily_limit} in 24 hours. ${s.sent_today} so far.`
             : "Automatic applying is off. JobPilot applies when you press “Apply for me” on a job."}
+        </p>
+      )}
+      {!!setup.data?.missing && (
+        <p className="mb-6 rounded-md bg-muted px-4 py-3 text-sm">
+          {setup.data.missing === 1 ? "One answer that forms often ask for is" : `${setup.data.missing} answers that forms often ask for are`} missing.{" "}
+          <Link href="/applications/setup" className="font-semibold underline underline-offset-4">
+            Answer them once
+          </Link>
+          , and fewer applications stop.
+        </p>
+      )}
+      {state === "needs_you" && !!data.total && (
+        <p className="mb-6 text-sm">
+          JobPilot set these aside and goes on with other jobs. Do them in one sitting, or leave them.
         </p>
       )}
       {!all && !filtered ? (

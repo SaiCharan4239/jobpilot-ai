@@ -40,6 +40,7 @@ from app.schemas.applying import (
 )
 from app.services import audit
 from app.services import profile as profiles
+from app.services.applying import live
 from app.services.applying.answers import (
     Known,
     can_save,
@@ -59,7 +60,6 @@ from app.services.storage import get_store
 log = logging.getLogger(__name__)
 # Each open browser takes a few hundred megabytes.
 MOST_RUNNING = 2
-MOST_WAITING_FOR_A_PERSON = 3
 _CLAIM_LOCK = 7_106_001
 # Nothing was sent in these states, so the agent may start again.
 AGAIN = ("needs_info", "by_hand", "failed", "cancelled")
@@ -388,6 +388,7 @@ def read(db: Session, user: User, application_id: uuid.UUID) -> ApplicationOut:
         follow_up_note=app.follow_up_note,
         history=history(db, app.id),
         interviews=interviews_of(db, app.id),
+        wants_code=app.status == "needs_you" and live.wants_code(app.id),
         details=_details(db, user, questions) if app.status == "by_hand" else [],
     )
 
@@ -472,18 +473,10 @@ def claim(now: datetime | None = None) -> uuid.UUID | None:
         db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _CLAIM_LOCK})
         _recover(db, now)
         db.flush()
-        busy = dict(
-            db.execute(
-                select(Application.status, func.count())
-                .where(Application.status.in_(WORKING))
-                .group_by(Application.status)
-            ).all()
-        )
+        busy = db.scalars(select(func.count()).where(Application.status == "running")).one()
         app = None
-        if (
-            busy.get("running", 0) < MOST_RUNNING
-            and busy.get("needs_you", 0) < MOST_WAITING_FOR_A_PERSON
-        ):
+        # Those that wait for a person do not hold up the others, see `agent._person_needed`.
+        if busy < MOST_RUNNING:
             app = db.scalar(
                 select(Application)
                 .where(Application.status == "queued")

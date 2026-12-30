@@ -6,7 +6,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
 import { SaveBar } from "@/components/save-bar";
-import { Check, Field, FieldErrorContext, Input } from "@/components/ui/fields";
+import { Button } from "@/components/ui/button";
+import { Check, Field, FieldErrorContext, Input, Select } from "@/components/ui/fields";
 import { LoadError, Loading, PageHeader, Section } from "@/components/ui/page";
 import { api, ApiError, errorMessage, fetcher, type ApplySettings, type FieldErrors } from "@/lib/api";
 
@@ -23,8 +24,8 @@ export default function ApplySettingsPage() {
   async function save() {
     setSaving(true);
     try {
-      const { automatic, min_score, daily_limit, tailor, accept_statements, decline_personal } = value;
-      const body = { automatic, min_score, daily_limit, tailor, accept_statements, decline_personal };
+      const { automatic, min_score, daily_limit, company_limit, visa_rule, tailor, accept_statements, decline_personal } = value;
+      const body = { automatic, min_score, daily_limit, company_limit, visa_rule, tailor, accept_statements, decline_personal };
       await mutate(await api<ApplySettings>("PUT", "/apply-settings", body), { revalidate: false });
       setDraft(null);
       setErrors({});
@@ -45,18 +46,41 @@ export default function ApplySettingsPage() {
       </Link>
       <PageHeader title="How JobPilot applies" description="These settings hold for every application, whether you ask for it or JobPilot starts it." />
 
-      <Section title="Automatic applying" description="Only for open jobs that fit your job preferences and that you may take, or whose company is known to sponsor visas.">
+      <Section title="Common answers" description="Names, notice period, salary, right to work and other things that most forms ask for.">
+        <Button asChild variant="outline">
+          <Link href="/applications/setup">Answer once for all applications</Link>
+        </Button>
+      </Section>
+
+      <Section title="Automatic applying" description="Only for open jobs of companies you follow that match a target role and your job preferences.">
         <div className="grid max-w-lg gap-5">
           <Check label="Apply for the best matches by itself" checked={value.automatic} onChange={(e) => set({ automatic: e.target.checked })} />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Lowest match score" path="min_score" hint="Percent, from 50 to 100.">
-              {(p) => <Input {...p} type="number" min={50} max={100} value={value.min_score} onChange={(e) => set({ min_score: Math.round(Number(e.target.value)) })} />}
+            <Field label="Lowest match score" path="min_score" hint="From 0 to 100. With 0, any score will do.">
+              {(p) => <Input {...p} type="number" min={0} max={100} value={value.min_score} onChange={(e) => set({ min_score: Math.round(Number(e.target.value)) })} />}
             </Field>
-            <Field label="Most in 24 hours" path="daily_limit" hint="From 1 to 50.">
-              {(p) => <Input {...p} type="number" min={1} max={50} value={value.daily_limit} onChange={(e) => set({ daily_limit: Math.round(Number(e.target.value)) })} />}
+            <Field label="Most in 24 hours" path="daily_limit" hint="From 1 to 200.">
+              {(p) => <Input {...p} type="number" min={1} max={200} value={value.daily_limit} onChange={(e) => set({ daily_limit: Math.round(Number(e.target.value)) })} />}
+            </Field>
+            <Field label="Most per company in 30 days" path="company_limit" hint="From 1 to 50.">
+              {(p) => <Input {...p} type="number" min={1} max={50} value={value.company_limit} onChange={(e) => set({ company_limit: Math.round(Number(e.target.value)) })} />}
             </Field>
           </div>
-          <p className="text-sm text-muted-foreground">At most three automatic applications to the same company in 30 days, and never twice for the same job.</p>
+          <Field
+            label="Jobs in countries where you need a visa"
+            path="visa_rule"
+            hint="Forms always say truthfully that you need sponsorship. Companies that do not sponsor will often turn you down at once."
+          >
+            {(p) => (
+              <Select {...p} value={value.visa_rule} onChange={(e) => set({ visa_rule: e.target.value as ApplySettings["visa_rule"] })}>
+                <option value="confirmed">Only if the posting says that it sponsors</option>
+                <option value="likely">Also if sponsorship is likely</option>
+                <option value="any">All of them, whatever they say about visas</option>
+              </Select>
+            )}
+          </Field>
+          <p className="text-sm text-muted-foreground">Never twice for the same job.
+            A job that needs you, for example for a code or an unknown answer, is set aside. It does not count, and JobPilot goes on with the next one.</p>
         </div>
       </Section>
 

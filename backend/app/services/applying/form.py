@@ -70,6 +70,7 @@ class PageForm:
     protected: bool
     challenge: bool  # a CAPTCHA is on the screen
     alerts: list[str] = field(default_factory=list)
+    code_boxes: list[Locator] = field(default_factory=list)  # one, or one for each character
 
     def at(self, mark: int | None) -> Locator:
         return self.frame.locator(f'[data-jobpilot="{mark}"]')
@@ -135,13 +136,15 @@ def _to_controls(raw_fields: list[dict]) -> list[Control]:
 def look(page: Page) -> PageForm | None:
     """The form as it is, without touching it. None if there is no application form."""
     best: tuple[int, Frame, dict] | None = None
-    codes = challenge = protected = password = False
+    challenge = protected = password = False
+    codes: list[Locator] = []
     for frame in page.frames:
         try:
             found = frame.evaluate(_READER)
         except PlaywrightError:  # the frame went away, or does not allow it
             continue
-        codes, password = codes or found["code"], password or found["password"]
+        password = password or found["password"]
+        codes = codes or [frame.locator(f'[data-jobpilot="{m}"]') for m in found["codes"]]
         challenge = challenge or found["challenge"]
         protected = protected or found["protected"]
         if best is None or found["score"] > best[0]:
@@ -157,11 +160,25 @@ def look(page: Page) -> PageForm | None:
         next=found["next"],
         submit=found["submit"],
         password=password,
-        code=codes,
+        code=bool(codes),
+        code_boxes=codes,
         protected=protected,
         challenge=challenge,
         alerts=found["alerts"],
     )
+
+
+def enter_code(page: Page, form: PageForm, code: str) -> None:
+    """Type the code that the user has given, in one box or in one box for each character."""
+    boxes = form.code_boxes
+    if len(boxes) == len(code):
+        for box, character in zip(boxes, code, strict=True):
+            box.fill(character)
+        return
+    boxes[0].click()
+    if len(boxes) == 1:
+        boxes[0].fill("")
+    page.keyboard.type(code, delay=30)
 
 
 def _open_options(form: PageForm, control: Control) -> list[Locator]:

@@ -26,6 +26,7 @@ from app.core.db import SessionLocal
 from app.models import (
     Application,
     ApplicationAttempt,
+    ApplicationEvent,
     ApplySettings,
     Job,
     JobAnalysis,
@@ -48,6 +49,7 @@ from app.services.storage import get_store
 
 log = logging.getLogger(__name__)
 MAX_PAGES = 12
+MOST_WAITING = 4  # pages that are open for a person, of all users
 ANSWER_SECONDS = 45  # how long a website may take to answer after the button
 APPLIED_AGAIN_AFTER = timedelta(days=180)
 
@@ -83,6 +85,9 @@ class Work:
     checks: list[Check] = field(default_factory=list)
     renewed: float = 0
     sent: bool = False
+    company: str = "The company"
+    alone: bool = False  # the agent started this run by itself
+    code_until: float = 0  # the website has a code of the user, and may still be looking at it
     pictures: dict[str, str] = field(default_factory=dict)
 
     def check(self, label: str, ok: bool, detail: str | None = None) -> None:
@@ -170,7 +175,13 @@ def _begin(application_id: uuid.UUID) -> Work:
         attempt = ApplicationAttempt(id=uuid.uuid4(), user_id=user.id, application_id=app.id)
         db.add(attempt)
         app.profile_version_no = person.version_no
-        user_id, url = app.user_id, app.url
+        user_id, url, company = app.user_id, app.url, app.company
+        started_by = db.scalar(
+            select(ApplicationEvent.by)
+            .where(ApplicationEvent.application_id == app.id, ApplicationEvent.kind == "queued")
+            .order_by(ApplicationEvent.created_at.desc())
+            .limit(1)
+        )
         db.commit()
         db.expunge_all()
     # The resume may be written by Claude, so no database connection is held here.
@@ -195,6 +206,8 @@ def _begin(application_id: uuid.UUID) -> Work:
         skills=[*need.required_skills, *need.preferred_skills],
         given=given,
         resume=resume,
+        company=company,
+        alone=started_by == "agent",
     )
 
 
@@ -305,7 +318,7 @@ def _next_page(work: Work, page: Page, form: PageForm) -> PageForm:
         work.alive()
         page.wait_for_timeout(500)
         now = forms.look(page)
-        if now and (now.challenge or now.code):
+        if now and _wants_person(work, now):
             _person_needed(work, page)
         if now and _signature(page) != before:
             settle(page)
@@ -333,7 +346,7 @@ def _apply(work: Work) -> Confirmed:
         form = forms.read(page) or form
         for _ in range(MAX_PAGES):
             form = _complete_page(work, page, form)
-            if form.challenge or form.code:
+            if _wants_person(work, form):
                 _person_needed(work, page)
             if form.submit is not None:
                 break
@@ -431,7 +444,7 @@ def _result(work: Work, page: Page, said_before: bool, alerts_before: set[str]) 
         if done := forms.confirmation(page, said_before):
             return done
         form = forms.look(page)
-        if form and (form.challenge or form.code):
+        if form and _wants_person(work, form):
             if done := _person_needed(work, page, said_before):
                 return done
             continue
@@ -486,22 +499,87 @@ def _act(page: Page, event: live.LiveEvent) -> None:
         page.mouse.wheel(0, event.delta)
 
 
+def _wants_person(work: Work, form: PageForm) -> bool:
+    return form.challenge or (form.code and time.monotonic() > work.code_until)
+
+
+def _room_to_wait(work: Work) -> bool:
+    """Each open page takes a browser. The last places are for what the user has started."""
+    with SessionLocal() as db:
+        waiting = db.scalars(select(func.count()).where(Application.status == "needs_you")).one()
+    return waiting < (MOST_WAITING - 2 if work.alone else MOST_WAITING)
+
+
+def _not_solved(work: Work, code: bool, waited: bool) -> Stop:
+    """Set the application aside, so that the agent goes on with the next one."""
+    if code:
+        # The website asks for the code before it takes the application.
+        why = "nobody entered it in time" if waited else "other pages were waiting already"
+        return Stop(
+            "failed",
+            f"{work.company} sent you a code by email, and {why}. The application was not "
+            "completed. Press “Let JobPilot try again” when you have a minute. You may get a new "
+            "code.",
+        )
+    if work.sent:
+        return Stop(
+            "unclear",
+            "The website still wanted to see a person when the time was up. It did not say "
+            "whether it got your application.",
+        )
+    why = "nobody solved it in time" if waited else "other pages were waiting already"
+    return Stop(
+        "failed",
+        f"The website checks for a person, and {why}. Nothing was sent. Press “Let JobPilot try "
+        "again” when you have a minute.",
+    )
+
+
+def _use_code(work: Work, page: Page, text: str) -> bool:
+    """Enter the code that the user gave. Returns whether that was possible."""
+    code = re.sub(r"[\s-]", "", text)
+    form = forms.look(page)
+    if not code or form is None or not form.code:
+        return False
+    forms.enter_code(page, form, code)
+    work.code_until = time.monotonic() + 15
+    if work.sent:  # otherwise the agent goes on with its checks, and then sends
+        page.wait_for_timeout(300)
+        form = forms.look(page) or form
+        if form.submit is not None:
+            form.at(form.submit).click()
+        else:
+            page.keyboard.press("Enter")
+    return True
+
+
 def _person_needed(work: Work, page: Page, said_before: bool = False) -> Confirmed | None:
     """Let the user solve a CAPTCHA or enter a code. JobPilot never does that itself.
 
     Returns the confirmation if the website sends the form afterwards, and nothing if the agent
     can go on.
     """
+    form = forms.look(page)
+    code = bool(form and form.code and not form.challenge)
+    if not _room_to_wait(work):
+        raise _not_solved(work, code, waited=False)
     minutes = get_settings().browser_wait_minutes
-    _move(
-        work,
-        "needs_you",
-        f"The website wants to see a person. Open the page here within {minutes} minutes: "
-        "solve the check or enter the code, and JobPilot goes on by itself.",
-        from_=("running",),
-    )
+    if code:
+        live.ask_code(work.id, 60 * minutes)
+        title = f"{work.company} needs a code: {work.job.title}"
+        message = (
+            f"{work.company} sent a code to your email. Enter it here within {minutes} minutes, "
+            "and JobPilot sends the application."
+        )
+    else:
+        title = None
+        message = (
+            f"The website wants to see a person. Open the page here within {minutes} minutes and "
+            "solve the check, and JobPilot goes on by itself."
+        )
+    _move(work, "needs_you", message, from_=("running",), title=title)
     until = time.monotonic() + 60 * minutes
-    last_look = last_picture = 0.0
+    last_look = last_picture = entered = 0.0
     clear = 0
     try:
         while time.monotonic() < until:
@@ -509,10 +587,16 @@ def _person_needed(work: Work, page: Page, said_before: bool = False) -> Confirm
             work.alive()
             for event in live.received(work.id):
                 try:
-                    _act(page, event)
+                    if event.kind != "code":
+                        _act(page, event)
+                    elif _use_code(work, page, event.text):
+                        entered = time.monotonic()
                 except PlaywrightError:
                     continue
                 last_picture = 0
+            if entered and not work.sent:
+                _move(work, "running", None, from_=("needs_you",))
+                return None
             now = time.monotonic()
             if now - last_picture > 0.6 and live.watched(work.id):
                 last_picture = now
@@ -527,31 +611,45 @@ def _person_needed(work: Work, page: Page, said_before: bool = False) -> Confirm
                 _move(work, "running", None, from_=("needs_you",))
                 return done
             form = forms.look(page)
-            clear = clear + 1 if form is None or not (form.challenge or form.code) else 0
+            asks = bool(form and (form.challenge or form.code))
+            clear = 0 if asks else clear + 1
+            if entered and asks and form and form.code and now > work.code_until:
+                entered = 0
+                _say(work, "The website did not accept that code. Check it and enter it again.")
+            if entered and not asks and now - entered > ANSWER_SECONDS:
+                break
             # After the button was pressed only the website's answer counts, or the time limit.
             if not work.sent and form and clear >= 2:
                 _move(work, "running", None, from_=("needs_you",))
                 return None
     finally:
         live.close(work.id)
-    if work.sent:
-        raise Stop(
-            "unclear",
-            "The website still wanted to see a person when the time was up. It did not say "
-            "whether it got your application.",
-        )
-    raise Stop("failed", "Nobody solved the website's check in time, so nothing was sent.")
+    form = forms.look(page)
+    raise _not_solved(work, bool(form and form.code and not form.challenge), waited=True)
 
 
 # Results ---------------------------------------------------------------------------------------
 
 
-def _move(work: Work, status: str, message: str | None, from_: tuple[str, ...] = WORKING) -> None:
+def _say(work: Work, message: str) -> None:
+    with SessionLocal() as db:
+        db.execute(
+            update(Application)
+            .where(Application.id == work.id, Application.status == "needs_you")
+            .values(message=message)
+        )
+        db.commit()
+
+
+def _move(
+    work: Work, status: str, message: str | None, from_: tuple[str, ...] = WORKING,
+    title: str | None = None,
+) -> None:  # fmt: skip
     with SessionLocal() as db:
         app = db.get(Application, work.id, with_for_update=True)
         if app is None or app.status not in from_:
             raise Gone
-        move(db, app, status, message)
+        move(db, app, status, message, title=title)
         app.lease_until = datetime.now(UTC) + LEASE
         db.commit()
 

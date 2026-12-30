@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, Field, StringConstraints
 
-from app.schemas.common import Country, OptShort, OptText, OptUrl, Required, Strict
+from app.schemas.common import Country, OptCountry, OptShort, OptText, OptUrl, Required, Strict
 
 FieldKind = Literal[
     "text",
@@ -196,6 +196,8 @@ class ApplicationOut(ApplicationSummary):
     follow_up_note: str | None
     history: list[EventOut]
     interviews: list[InterviewOut]
+    # The page that is open waits for a code that the company sent to the user.
+    wants_code: bool
     # For applying by hand: label and value.
     details: list[tuple[str, str]]
 
@@ -309,7 +311,7 @@ class UpcomingItem(Strict):
 
 
 class LiveEvent(Strict):
-    kind: Literal["click", "text", "key", "scroll"]
+    kind: Literal["click", "text", "key", "scroll", "code"]
     x: Annotated[float, Field(ge=0, le=1)] = 0  # share of the width
     y: Annotated[float, Field(ge=0, le=1)] = 0
     text: Annotated[str, StringConstraints(max_length=500, strip_whitespace=False)] = ""
@@ -323,8 +325,10 @@ class LiveEvents(Strict):
 
 class ApplySettingsIn(Strict):
     automatic: bool
-    min_score: Annotated[int, Field(ge=50, le=100)]
-    daily_limit: Annotated[int, Field(ge=1, le=50)]
+    min_score: Annotated[int, Field(ge=0, le=100)]
+    daily_limit: Annotated[int, Field(ge=1, le=200)]
+    company_limit: Annotated[int, Field(ge=1, le=50)]
+    visa_rule: Literal["confirmed", "likely", "any"]
     tailor: bool
     accept_statements: bool
     decline_personal: bool
@@ -333,6 +337,45 @@ class ApplySettingsIn(Strict):
 class ApplySettingsOut(ApplySettingsIn):
     sent_today: int
     worker_running: bool
+
+
+class AutomaticOut(Strict):
+    """Whether automatic applying takes a job, and every reason why it does not."""
+
+    # off: not switched on; blocked: something about the account; done: there is an application
+    state: Literal["off", "blocked", "done", "skipped", "waiting", "next"]
+    reasons: list[str] = []
+    visa: bool = False  # another choice for visas would let it through that check
+
+
+Permission = Literal["free", "sponsor"]
+
+
+class CountrySetup(Strict):
+    country: Country
+    # Free: works there without sponsorship, now and later.
+    permission: Permission | None = None
+    salary: OptShort = None
+
+
+class ApplySetup(Strict):
+    """What most forms ask for, on one page."""
+
+    first_name: OptShort = None
+    last_name: OptShort = None
+    phone: OptShort = None
+    location: OptShort = None
+    country_of_residence: OptCountry = None
+    linkedin_url: OptUrl = None
+    relocation: bool | None = None
+    notice_period: OptShort = None
+    start_date: OptShort = None
+    how_heard: OptShort = None
+    countries: Annotated[list[CountrySetup], Field(max_length=100)] = []
+
+
+class ApplySetupOut(ApplySetup):
+    missing: int = Field(description="How many of these are still open")
 
 
 class SavedAnswerIn(Strict):

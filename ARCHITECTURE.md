@@ -166,6 +166,11 @@ minutes shows that a worker is alive, and an advisory lock limits the open brows
 
 **A person solves the checks for persons.** At a CAPTCHA or login code the browser stays open. While the user looks
 at it, pictures and input pass through Redis, encrypted, for at most 20 seconds, and are never stored or logged.
+Other applications go on meanwhile: at most four pages wait, two of them for runs that the agent started alone. A
+page is closed after 30 minutes. A code from an email is typed by the user into a box and goes the same way.
+
+**Which jobs the agent takes** is one list of named conditions (`automatic._checks`). The same conditions choose the
+jobs and explain on a job's page why it was skipped, so the two cannot differ.
 
 **To add a platform,** write a class with the members of `Connector` in `app/connectors/base.py` and
 list it in `app/connectors/__init__.py`.
@@ -279,7 +284,7 @@ Routes, all under `/api` (details in `docs/openapi.json`):
 | Companies | `GET` and `POST /companies`; `PATCH` and `DELETE /companies/{id}`; `POST .../retry`, `.../choose` |
 | Jobs | `GET /jobs`, `/jobs/{id}`, `/jobs/summary`, `/jobs/countries`; `POST /jobs/score`, `/jobs/{id}/review` |
 | Job resumes | `GET /shortlist`; `PUT` and `DELETE /jobs/{id}/shortlist`; `GET`, `PUT` and `PATCH /jobs/{id}/resume`; `POST .../approve`, `.../approve-version`; `GET .../draft?format=pdf\|docx` |
-| Applications | `GET` and `POST /jobs/{id}/application`; `GET /applications`, `/applications/{id}`; `PUT .../answers`; `POST .../retry`, `.../cancel`, `.../outcome`; `GET` and `POST .../live`; `GET .../picture/{name}`, `.../resume`; `GET` and `PUT /apply-settings` |
+| Applications | `GET` and `POST /jobs/{id}/application`; `GET /applications`, `/applications/{id}`; `PUT .../answers`; `POST .../retry`, `.../cancel`, `.../outcome`; `GET` and `POST .../live`; `GET .../picture/{name}`, `.../resume`; `GET` and `PUT /apply-settings`, `/apply-setup`; `GET /jobs/{id}/automatic` |
 | Tracking | `GET` and `POST /applications`; `GET /applications/upcoming`; `PATCH` and `DELETE /applications/{id}`; `POST .../stage`, `.../followed-up`, `.../interviews`; `PUT` and `DELETE /interviews/{id}`; `POST /jobs/{id}/application/applied` |
 | Analytics | `GET /analytics?period=3m\|12m\|all` |
 | Answers | `GET` and `POST /answers`; `PUT` and `DELETE /answers/{id}` |

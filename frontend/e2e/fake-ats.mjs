@@ -23,6 +23,7 @@ const form = (extra, check = "") => `<!doctype html><html lang="en"><title>Glass
 const forms = {
   questions: form('<p><label>What is your notice period? * <input name="notice" required></label></p>'),
   names: form('<p><label>First Name * <input name="first" required></label></p><p><label>Last Name * <input name="last" required></label></p><p><label>Are you happy to work from our office 3 days a week? * <input name="office" required></label></p>'),
+  code: form('<div id="c" hidden><p>Enter the code that we sent to your email.</p><input name="verification_code"></div>', "document.getElementById('c').hidden ? (document.getElementById('c').hidden = false) : this.verification_code.value === 'K7QX' && send(this)"),
   check: form("", "document.getElementById('check').hidden = false"),
 };
 

@@ -145,6 +145,7 @@ def tracker(db: Session, user_id: uuid.UUID, f: TrackerFilters) -> TrackerPage:
     order = {
         "attention": [
             (t.state == "needs_you").desc(),
+            func.coalesce(t.status == "needs_you", False).desc(),  # a page that is open now
             t.next_interview_at.asc().nulls_last(),
             t.state.in_((*OVER, "cancelled")).asc(),
             newest,

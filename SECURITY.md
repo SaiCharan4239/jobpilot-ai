@@ -16,7 +16,7 @@ replace a test by an independent person before many people use the app.
 | A posting or form that gives orders to the AI | Its text is marked as data, Claude has no tools, and code checks each answer against the profile and resume. |
 | A web address that leads into the server's network | Only https and public addresses. The address that was checked is the one that is used, also after redirects. The worker's browser gets out only through a proxy with the same rule. |
 | Harmful resume files | Type checked by content; limits for size, unpacked size and pages. Read in a separate process with limits for time and memory. |
-| Wrong or double applications | Checks before sending, the button is pressed at most once, and an unclear result is never sent again. CAPTCHA and login codes are left to the user. |
+| Wrong or double applications | Checks before sending, the button is pressed at most once (once more only after the user entered a code that the website asked for), and an unclear result is never sent again. CAPTCHA and login codes are left to the user. |
 | Unsafe settings | In production, the app does not start with http, test settings, the example database password, or without a real email provider. |
 
 ## Changed by the review

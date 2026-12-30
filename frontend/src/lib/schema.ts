@@ -923,6 +923,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/{job_id}/automatic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Automatic For Job
+         * @description Whether automatic applying takes this job, and why not.
+         */
+        get: operations["automatic_for_job_api_jobs__job_id__automatic_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/apply-setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Setup */
+        get: operations["read_setup_api_apply_setup_get"];
+        /**
+         * Write Setup
+         * @description Store the answers in the profile, the preferences and the answer bank.
+         */
+        put: operations["write_setup_api_apply_setup_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/answers": {
         parameters: {
             query?: never;
@@ -1605,6 +1646,8 @@ export interface components {
             history: components["schemas"]["EventOut"][];
             /** Interviews */
             interviews: components["schemas"]["InterviewOut"][];
+            /** Wants Code */
+            wants_code: boolean;
             /** Details */
             details: [
                 string,
@@ -1670,6 +1713,13 @@ export interface components {
             min_score: number;
             /** Daily Limit */
             daily_limit: number;
+            /** Company Limit */
+            company_limit: number;
+            /**
+             * Visa Rule
+             * @enum {string}
+             */
+            visa_rule: "confirmed" | "likely" | "any";
             /** Tailor */
             tailor: boolean;
             /** Accept Statements */
@@ -1685,6 +1735,13 @@ export interface components {
             min_score: number;
             /** Daily Limit */
             daily_limit: number;
+            /** Company Limit */
+            company_limit: number;
+            /**
+             * Visa Rule
+             * @enum {string}
+             */
+            visa_rule: "confirmed" | "likely" | "any";
             /** Tailor */
             tailor: boolean;
             /** Accept Statements */
@@ -1695,6 +1752,70 @@ export interface components {
             sent_today: number;
             /** Worker Running */
             worker_running: boolean;
+        };
+        /**
+         * ApplySetup
+         * @description What most forms ask for, on one page.
+         */
+        ApplySetup: {
+            /** First Name */
+            first_name?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Country Of Residence */
+            country_of_residence?: string | null;
+            /** Linkedin Url */
+            linkedin_url?: string | null;
+            /** Relocation */
+            relocation?: boolean | null;
+            /** Notice Period */
+            notice_period?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** How Heard */
+            how_heard?: string | null;
+            /**
+             * Countries
+             * @default []
+             */
+            countries: components["schemas"]["CountrySetup"][];
+        };
+        /** ApplySetupOut */
+        ApplySetupOut: {
+            /** First Name */
+            first_name?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Country Of Residence */
+            country_of_residence?: string | null;
+            /** Linkedin Url */
+            linkedin_url?: string | null;
+            /** Relocation */
+            relocation?: boolean | null;
+            /** Notice Period */
+            notice_period?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** How Heard */
+            how_heard?: string | null;
+            /**
+             * Countries
+             * @default []
+             */
+            countries: components["schemas"]["CountrySetup"][];
+            /**
+             * Missing
+             * @description How many of these are still open
+             */
+            missing: number;
         };
         /** ApplyToProfile */
         ApplyToProfile: {
@@ -1715,6 +1836,27 @@ export interface components {
         ApproveVersion: {
             /** Version No */
             version_no: number;
+        };
+        /**
+         * AutomaticOut
+         * @description Whether automatic applying takes a job, and every reason why it does not.
+         */
+        AutomaticOut: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "off" | "blocked" | "done" | "skipped" | "waiting" | "next";
+            /**
+             * Reasons
+             * @default []
+             */
+            reasons: string[];
+            /**
+             * Visa
+             * @default false
+             */
+            visa: boolean;
         };
         /** AutomationOut */
         AutomationOut: {
@@ -1968,6 +2110,15 @@ export interface components {
             url?: string | null;
             /** Reference */
             reference?: string | null;
+        };
+        /** CountrySetup */
+        CountrySetup: {
+            /** Country */
+            country: string;
+            /** Permission */
+            permission?: ("free" | "sponsor") | null;
+            /** Salary */
+            salary?: string | null;
         };
         /** CountrySponsorship */
         CountrySponsorship: {
@@ -2667,7 +2818,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "click" | "text" | "key" | "scroll";
+            kind: "click" | "text" | "key" | "scroll" | "code";
             /**
              * X
              * @default 0
@@ -6082,6 +6233,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplySettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    automatic_for_job_api_jobs__job_id__automatic_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomaticOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_setup_api_apply_setup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplySetupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_setup_api_apply_setup_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplySetup"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplySetupOut"];
                 };
             };
             /** @description Validation Error */

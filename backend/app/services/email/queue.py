@@ -21,6 +21,7 @@ from app.models import (
     ShortlistedJob,
     User,
 )
+from app.services.applying import live
 from app.services.applying.states import WAITING, name_of
 from app.services.automation.schedules import plan_digest
 from app.services.discovery.runs import RUN_LOST_AFTER
@@ -250,6 +251,11 @@ def queue_application_alerts(now: datetime) -> None:
                     (Application.status == "submitted") & (Application.confirmed_by == "website"),
                 ),
                 Application.alerted_at.is_(None),
+                # What the agent set aside while applying by itself is in the daily summary.
+                or_(
+                    Application.trigger != "automatic",
+                    Application.status.in_(("needs_you", "submitted")),
+                ),
                 Application.updated_at > now - timedelta(days=2),
                 or_(
                     Application.status == "needs_you",
@@ -276,7 +282,9 @@ def queue_application_alerts(now: datetime) -> None:
                 intro = "The website confirmed it." if alone else "The websites confirmed them."
             else:
                 if urgent:
-                    headline = f"The website wants to see a person: {name_of(first)}"
+                    code = live.wants_code(first.id)
+                    what = "Enter a code" if code else "The website wants to see a person"
+                    headline = f"{what}: {name_of(first)}"
                 elif alone:
                     headline = f"Your application needs you: {name_of(first)}"
                 else:

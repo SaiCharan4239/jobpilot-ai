@@ -139,7 +139,13 @@ application sent only when the website confirms it.
       page shows exactly what was entered; stored with the application
 - [x] Button pressed at most once; confirmation text, reference number and pictures are kept
 - [x] CAPTCHA or login code: the user is told at once and uses the open page inside the app; the agent then goes on
-- [x] Automatic applying: off by default, lowest score, limit per day and per company
+- [x] Automatic applying: off by default, lowest score, limit per day and per company, all set by the user
+- [x] Visas: the user chooses whether jobs are taken only with confirmed sponsorship, also with likely sponsorship, or
+      whatever they say (the owner's decision of 2026-12-30). Forms are answered truthfully in every case
+- [x] Each job says whether automatic applying takes it, with every reason why not
+- [x] What needs a person is set aside: it does not use up the daily limit and does not hold up other applications
+- [x] "Common answers": one page for what most forms ask, stored in the profile, the preferences and the answer bank
+- [x] A box for a code that a company sends by email. JobPilot does not read the user's mailbox
 - [x] Status per application, emails and notifications, applying by hand with the details to copy, export and deletion
 
 Known limitations:
@@ -152,7 +158,8 @@ Known limitations:
 - Files other than the resume, such as certificates or a cover letter file, are not supported.
 - Personal questions are answered only with "prefer not to say", if the form offers that.
 - Written answers need a Claude API key. Without one, the user is asked.
-- The page for a check stays open for 15 minutes. After that the application ends as not sent, or as unclear.
+- The page for a check stays open for up to 30 minutes, four at a time. After that the application ends as
+  not sent, or as unclear.
 - Two applications run at the same time.
 
 ## Phase 7: Application tracking (done)

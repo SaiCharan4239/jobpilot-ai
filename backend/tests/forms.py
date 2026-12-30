@@ -112,6 +112,18 @@ onsite. Are you comfortable with this requirement? *</label><select id=o name=of
 """
         )
     ),
+    "code": page(
+        form(
+            BASICS
+            + """<div id=c hidden><p>Enter the 6 characters that we sent to your email.</p>
+"""
+            + "".join(f"<input id=security-input-{i} maxlength=1 size=1>" for i in range(6))
+            + "</div>",
+            "document.getElementById('c').hidden ? (document.getElementById('c').hidden = false)"
+            " : [...document.querySelectorAll('[id^=security]')].map(x => x.value).join('')"
+            " === 'AB12CD' && send(this)",
+        )
+    ),
     "silent": page(form(BASICS, "send(this, () => {})")),
     "bad-phone": page(
         form(

@@ -175,7 +175,8 @@
 
   const fields = [];
   const done = new Set();
-  let password = false, code = false;
+  let password = false;
+  const codes = [];
   for (const el of mine) {
     if (done.has(el)) continue;
     done.add(el);
@@ -210,8 +211,9 @@
       continue;
     }
     if (el.type === "password") { password = true; continue; }
-    if (el.autocomplete === "one-time-code" || /security[-_]?(input|code)|verification[-_]?code/i.test(`${el.id} ${el.name}`)) {
-      code = true;
+    if (el.autocomplete === "one-time-code" || /security[-_]?(input|code)|verification[-_]?code/i.test(`${el.id} ${el.name}`) ||
+        /^(enter )?(the |your )?(security|verification|one[- ]time) (pass)?code/i.test(ownLabel(el))) {
+      codes.push(mark(el));
       continue;
     }
     const own = ownLabel(el);
@@ -281,7 +283,7 @@
     fields,
     next: next && !submit ? mark(next.el) : null,
     submit: submit ? mark(submit.el) : null,
-    password, code, challenge,
+    password, codes, challenge,
     protected: checks.length > 0,
     alerts: [...new Set(alerts)].slice(0, 5),
   };

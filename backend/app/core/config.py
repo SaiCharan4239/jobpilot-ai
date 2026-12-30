@@ -75,7 +75,7 @@ class Settings(BaseSettings):
     browser_path: str | None = None
     browser_sandbox: bool = True
     # How long a form stays open while the user solves a CAPTCHA or enters a code.
-    browser_wait_minutes: int = 15
+    browser_wait_minutes: int = 30
 
     resume_max_bytes: int = 5 * 1024 * 1024
     resume_max_pages: int = 20

@@ -58,8 +58,22 @@ def received(application_id: uuid.UUID) -> list[LiveEvent]:
     return [LiveEvent(**json.loads(decrypt(item))) for item in found or []]  # type: ignore[union-attr]
 
 
+def ask_code(application_id: uuid.UUID, seconds: int) -> None:
+    """Tell the app that the website waits for a code, so that it shows a box for it."""
+    get_redis().set(_key(application_id, "code"), 1, ex=max(1, seconds))
+
+
+def wants_code(application_id: uuid.UUID) -> bool:
+    try:
+        return bool(get_redis().exists(_key(application_id, "code")))
+    except redis.RedisError:
+        return False
+
+
 def close(application_id: uuid.UUID) -> None:
     try:
-        get_redis().delete(*(_key(application_id, k) for k in ("picture", "events", "watched")))
+        get_redis().delete(
+            *(_key(application_id, k) for k in ("picture", "events", "watched", "code"))
+        )
     except redis.RedisError:
         pass

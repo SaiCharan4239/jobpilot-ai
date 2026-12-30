@@ -21,6 +21,7 @@ from app.models import (
     Company,
     CompanySource,
     Job,
+    JobAnalysis,
     JobMatch,
     SavedAnswer,
     ShortlistedJob,
@@ -30,6 +31,7 @@ from app.models import (
 from app.schemas.applying import Answer, FormField
 from app.schemas.profile import Preferences, ProfileDocument
 from app.services.applying import automatic, drafts, service
+from app.services.applying.agent import run as service_run
 from app.services.applying.answers import Known, can_save, find, key_of, scope_of
 from app.services.applying.decide import page_shows
 from app.services.applying.questions import classify, depends_on_job
@@ -417,6 +419,132 @@ def test_the_user_solves_a_check_and_the_agent_goes_on(ana, site, outbox):
     assert ana.get(f"{base}/live").status_code == 409
 
 
+def wait_for(client, job_id: str, *states: str) -> dict:
+    app = {}
+    for _ in range(150):
+        time.sleep(0.2)
+        app = client.get(f"/api/jobs/{job_id}/application").json() or {}
+        if app.get("status") in states:
+            return client.get(f"/api/applications/{app['id']}").json()
+    raise AssertionError(app)
+
+
+@needs_browser
+def test_the_user_enters_the_emailed_code(ana, site, outbox):
+    settings(ana, tailor=False)
+    job_id = add_job(f"{site.url}/code")
+    thread = threading.Thread(target=lambda: apply(ana, job_id))
+    thread.start()
+    app = wait_for(ana, job_id, "needs_you")
+    assert app["wants_code"] and "sent a code to your email" in app["message"]
+    titles = [n["title"] for n in ana.get("/api/notifications").json()["items"]]
+    assert "Northwind Pay needs a code: Senior Backend Engineer" in titles
+    tasks.queue.queue_application_alerts(datetime.now(UTC))
+    tasks._send_due()
+    assert outbox("ana@example.com")[-1]["Subject"].startswith("Enter a code: Senior Backend")
+    # The queue does not wait for it.
+    other = apply(ana, add_job(f"{site.url}/simple", company="Fabrikam"))
+    assert other["status"] == "submitted"
+    live = f"/api/applications/{app['id']}/live"
+    code = {"events": [{"kind": "code", "text": " AB1-2CD "}]}
+    assert ana.post(live, json=code).status_code == 204
+    thread.join(60)
+    done = ana.get(f"/api/applications/{app['id']}").json()
+    assert done["status"] == "submitted" and not done["wants_code"], done["message"]
+    assert [name for name, _ in site.sent] == ["simple", "code"]
+
+
+@needs_browser
+def test_what_needs_a_person_is_set_aside(ana, site, monkeypatch, outbox):
+    settings(ana, tailor=False)
+    monkeypatch.setattr("app.services.applying.agent.MOST_WAITING", 2)  # none for the agent alone
+    add_job(f"{site.url}/code", score=95)
+    add_job(f"{site.url}/questions", score=94, company="Fabrikam")
+    add_job(f"{site.url}/simple", score=93, company="Contoso")
+    with SessionLocal() as db:
+        user_id = db.scalars(select(User.id)).one()
+    settings(ana, automatic=True, min_score=80, daily_limit=1)
+    for _ in range(3):
+        automatic.apply_for(user_id)
+        while (claimed := service.claim()) is not None:
+            service_run(claimed)
+    # Neither used up the limit of one a day.
+    assert statuses() == {"failed": 1, "needs_info": 1, "submitted": 1}
+    rows = ana.get("/api/applications", params={"state": "needs_you"}).json()["items"]
+    code = next(r for r in rows if r["company"] == "Northwind Pay")
+    assert "sent you a code by email" in code["message"] and "try again" in code["message"]
+    with SessionLocal() as db:
+        db.execute(update(Application).values(updated_at=datetime.now(UTC) - timedelta(minutes=6)))
+        db.commit()
+    before = len(outbox("ana@example.com"))
+    tasks.tick()
+    assert [m["Subject"] for m in outbox("ana@example.com")[before:]] == [
+        "Application sent: Senior Backend Engineer at Contoso"
+    ]
+    # Started by the user, there is a place for it.
+    path = f"/api/applications/{code['application_id']}"
+    thread = threading.Thread(target=lambda: ana.post(f"{path}/retry"))
+    thread.start()
+    wait_for(ana, code["job_id"], "needs_you")
+    code = {"events": [{"kind": "code", "text": "AB12CD"}]}
+    ana.post(f"{path}/live", json=code)
+    thread.join(60)
+    assert ana.get(path).json()["status"] == "submitted"
+
+
+def test_one_setup_answers_the_usual_questions(client):
+    prefs = {"target_countries": ["DE", "GB"], "target_roles": ["Engineer"]}
+    r = client.patch("/api/profile", json={"base_version": 1, "preferences": prefs})
+    assert r.status_code == 200
+    now = client.get("/api/apply-setup").json()
+    assert now.pop("missing") == 9 + 4
+    now |= {
+        "first_name": "Ana", "last_name": "Maria Kovac", "phone": "+49 151 2345678",
+        "location": "Berlin", "country_of_residence": "DE", "relocation": True,
+        "notice_period": "Two months", "start_date": "In March", "how_heard": "Your website",
+        "countries": [
+            {"country": "DE", "permission": "free", "salary": "80000 EUR"},
+            {"country": "GB", "permission": "sponsor", "salary": "70000 GBP"},
+        ],
+    }  # fmt: skip
+    r = client.put("/api/apply-setup", json=now)
+    assert r.status_code == 200 and r.json() == now | {"missing": 0}, r.text
+    # Saving the same again changes nothing.
+    version = client.get("/api/profile").json()["version_no"]
+    client.put("/api/apply-setup", json=now)
+    assert client.get("/api/profile").json()["version_no"] == version
+
+    with SessionLocal() as db:
+        user = db.scalars(select(User)).one()
+
+        def says(question: str, country: str, options: list[str] | None = None):
+            known = service.known_for(db, user, [country])
+            kind = "select" if options else "text"
+            f = classify(FormField(key="a", label=question, kind=kind, options=options or []))
+            found = find(f, known)
+            return None if found.check else found.value
+
+        assert says("Are you legally authorized to work in this country?", "DE") == "Yes"
+        assert says("Are you legally authorized to work in this country?", "GB") == "No"
+        assert says("Will you require visa sponsorship?", "DE") == "No"
+        assert says("Will you now or in the future require sponsorship?", "GB") == "Yes"
+        assert says("Can you work in the UK without visa sponsorship?", "GB") == "No"
+        assert says("Can you work here without sponsorship?", "DE") == "Yes"
+        choices = ["Yes, I need sponsorship", "No, I do not"]
+        assert says("Do you require sponsorship?", "GB", choices) == choices[0]
+        # Asked in a way that could be misread, so the user is asked.
+        assert says("Are you authorized to work, or do you need sponsorship?", "GB") is None
+        assert says("Are you unable to work without sponsorship?", "GB") is None
+        assert says("What salary do you expect? Salary in EUR", "DE") == "80000 EUR"
+        assert says("What is your current annual salary?", "DE") is None
+        assert says("When could you start?", "GB") == "In March"
+
+    now["countries"][1] |= {"permission": None, "salary": None}
+    assert client.put("/api/apply-setup", json=now).json()["countries"][1]["salary"] is None
+    left = {a["question"] for a in client.get("/api/answers").json()["saved"]}
+    assert not any("United Kingdom" in q for q in left) and len(left) == 7
+
+
 @needs_browser
 def test_nobody_solves_the_check(ana, site, monkeypatch):
     monkeypatch.setattr(get_settings(), "browser_wait_minutes", 0)
@@ -485,7 +613,7 @@ def test_automatic_applying_keeps_to_its_limits(ana, monkeypatch):
     add_job("http://127.0.0.1:1/no", company="No", eligibility="not_eligible")
     add_job("http://127.0.0.1:1/visa", company="Visa", eligibility="needs_sponsorship")
     add_job("http://127.0.0.1:1/likely", company="Likely", score=81,
-            eligibility="needs_sponsorship", sponsorship="likely")  # fmt: skip
+            eligibility="needs_sponsorship", sponsorship="confirmed")  # fmt: skip
     add_job("http://127.0.0.1:1/chef", company="Bakery", title="Pastry Chef")
     with SessionLocal() as db:
         user_id = db.scalars(select(User.id)).one()
@@ -498,11 +626,72 @@ def test_automatic_applying_keeps_to_its_limits(ana, monkeypatch):
     assert automatic.apply_for(user_id) == 0  # the day is full
 
     settings(ana, daily_limit=20)
-    # One more of the same company, as three is the most, and the likely sponsor.
+    # One more of the same company, as three is the most, and the sponsor.
     assert automatic.apply_for(user_id) == 2
+    settings(ana, company_limit=4)
+    assert automatic.apply_for(user_id) == 1
     settings(ana, automatic=False)
-    assert statuses() == {"cancelled": 4}
+    assert statuses() == {"cancelled": 5}
     assert automatic.apply_for(user_id) == 0
+
+
+def test_the_user_chooses_how_visas_count(ana, monkeypatch):
+    queue_only(monkeypatch)
+    now = ana.get("/api/profile").json()
+    work = now["profile"]["work_authorization"] | {
+        "requires_sponsorship": "yes",
+        "authorized_countries": ["IN"],
+    }
+    body = {"base_version": now["version_no"], "work_authorization": work}
+    assert ana.patch("/api/profile", json=body).status_code == 200
+
+    def posting(company: str, *signals: str, **changes) -> str:
+        values = {"eligibility": "needs_verification", "sponsorship": "likely", "score": 81}
+        made = add_job(f"http://127.0.0.1:1/{company}", company=company, **values | changes)
+        statements = [{"signal": s, "quote": "x", "country": None} for s in signals]
+        with SessionLocal() as db:
+            requirements = {"statements": statements}
+            db.add(JobAnalysis(job_id=uuid.UUID(made), source_hash="x", requirements=requirements))
+            db.commit()
+        return made
+
+    silent = posting("Silent")
+    others = [
+        posting("Clearance", "requires_clearance"),
+        posting("Citizens", "requires_citizenship"),
+        posting("Permit", "requires_authorization", "may_offer"),
+        posting("Refuses", "refuses", eligibility="not_eligible", sponsorship="unavailable"),
+        posting("Nowhere", countries=[]),
+        posting("Unknown", sponsorship="unverified"),
+    ]
+    chef = posting("Bakery", score=60, title="Pastry Chef")
+    blank = posting("Blank", score=None)
+    why = lambda job: ana.get(f"/api/jobs/{job}/automatic").json()  # noqa: E731
+    assert why(silent)["state"] == "off"
+
+    settings(ana, automatic=True, daily_limit=50)
+    assert statuses() == {}
+    out = why(silent)
+    assert out["state"] == "skipped" and out["visa"]
+    assert out["reasons"] == ["You need a visa, and sponsorship is likely but not confirmed."]
+    assert len(why(chef)["reasons"]) == 3  # the title, the score and the visa
+
+    with SessionLocal() as db:
+        user_id = db.scalars(select(User.id)).one()
+    assert user_id not in automatic.due(datetime.now(UTC))
+    settings(ana, visa_rule="likely")
+    assert user_id in automatic.due(datetime.now(UTC))  # new limits count within a minute
+    assert why(silent)["state"] == "next"
+    assert automatic.apply_for(user_id) == 1
+    assert why(silent)["state"] == "done"
+    assert all(why(job)["state"] == "skipped" for job in others)
+
+    settings(ana, visa_rule="any")
+    assert automatic.apply_for(user_id) == len(others)
+    assert why(blank)["state"] == "skipped"
+    settings(ana, min_score=0)
+    assert automatic.apply_for(user_id) == 1  # the one without a score, and never the chef
+    assert len(why(chef)["reasons"]) == 1
 
 
 def test_automatic_applying_needs_roles_and_a_resume(client, ana):

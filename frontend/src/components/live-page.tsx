@@ -4,12 +4,14 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type LiveEvent } from "@/lib/api";
 import { Button } from "./ui/button";
-import { Input } from "./ui/fields";
+import { Field, Input } from "./ui/fields";
 
 /** The page that waits for a person, as the agent has it open. Clicks and text go to that page. */
-export function LivePage({ id, refresh }: { id: string; refresh: () => void }) {
+export function LivePage({ id, company, wantsCode, refresh }: { id: string; company: string; wantsCode: boolean; refresh: () => void }) {
   const [picture, setPicture] = useState<string | null>(null);
   const [text, setText] = useState("");
+  const [code, setCode] = useState("");
+  const [entered, setEntered] = useState(false);
   const [problem, setProblem] = useState("");
   const latest = useRef(refresh);
   useEffect(() => {
@@ -57,6 +59,26 @@ export function LivePage({ id, refresh }: { id: string; refresh: () => void }) {
   );
 
   return (
+    <>
+    {wantsCode && (
+      <form
+        className="mb-6 grid max-w-md gap-3 rounded-lg border p-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send({ kind: "code", text: code });
+          setCode("");
+          setEntered(true);
+        }}
+      >
+        <Field label={`Code from ${company}`} hint="Look for it in your email. JobPilot does not read your mailbox.">
+          {(p) => <Input {...p} required maxLength={40} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} />}
+        </Field>
+        <Button type="submit" className="justify-self-start">
+          Enter code and send
+        </Button>
+        {entered && <p role="status" className="text-sm">Entered. The website is looking at it.</p>}
+      </form>
+    )}
     <section aria-label="Page of the company" className="mb-10 rounded-lg border bg-card p-4">
       {picture ? (
         // The picture changes every second and never leaves this page.
@@ -104,5 +126,6 @@ export function LivePage({ id, refresh }: { id: string; refresh: () => void }) {
         </p>
       )}
     </section>
+    </>
   );
 }

@@ -42,8 +42,10 @@ class ApplySettings(IdMixin, TimestampMixin, Base):
 
     __tablename__ = "apply_settings"
     __table_args__ = (
-        CheckConstraint("min_score BETWEEN 50 AND 100", name="min_score"),
-        CheckConstraint("daily_limit BETWEEN 1 AND 50", name="daily_limit"),
+        CheckConstraint("min_score BETWEEN 0 AND 100", name="min_score"),
+        CheckConstraint("daily_limit BETWEEN 1 AND 200", name="daily_limit"),
+        CheckConstraint("company_limit BETWEEN 1 AND 50", name="company_limit"),
+        CheckConstraint("visa_rule IN ('confirmed', 'likely', 'any')", name="visa_rule"),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -52,6 +54,13 @@ class ApplySettings(IdMixin, TimestampMixin, Base):
     automatic: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     min_score: Mapped[int] = mapped_column(Integer, default=80, server_default="80")
     daily_limit: Mapped[int] = mapped_column(Integer, default=5, server_default="5")
+    # Automatic applications to one company in 30 days.
+    company_limit: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
+    # Where the user may not work yet: only with confirmed sponsorship, also when it is likely, or
+    # whatever the posting says.
+    visa_rule: Mapped[str] = mapped_column(
+        String(10), default="confirmed", server_default="confirmed"
+    )
     # Make a resume for each job from the main one, unless one was chosen for the job already.
     tailor: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     # Tick required statements, such as "I have read the privacy notice", in the user's name.

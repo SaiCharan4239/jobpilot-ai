@@ -137,7 +137,7 @@ export default function ApplicationPage() {
         )}
       </div>
 
-      {a.status === "needs_you" && <LivePage id={a.id} refresh={() => void mutate()} />}
+      {a.status === "needs_you" && <LivePage id={a.id} company={a.company} wantsCode={a.wants_code} refresh={() => void mutate()} />}
       {open.length > 0 && <Questions key={open.map((q) => q.field.key).join()} questions={open} busy={busy} save={(answers) => act("/answers", { answers }, "PUT")} />}
 
       <Tracking application={a} update={(next) => void mutate(next, { revalidate: false })} />

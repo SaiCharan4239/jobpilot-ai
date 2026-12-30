@@ -28,11 +28,19 @@ _TOPICS: list[tuple[str, str]] = [
     ("linkedin", r"\blinkedin\b"),
     ("github", r"\bgit ?hub\b"),
     ("portfolio", r"\bportfolio\b|(personal|other) (web ?site|site)|^web ?site"),
+    # "Can you work there without sponsorship?" has the opposite answer of "Do you need it?".
+    ("without_sponsorship", r"\bwithout\b.{0,60}\b(sponsor|visa)"),
+    # Both in one question is too easy to read wrongly, so only the very same question counts.
+    ("permission", r"^(?=.*\bsponsor)(?=.*(authori|eligible|right to))"),
     ("sponsorship", r"\bsponsor|visa (support|status|to (work|remain))|require .*\bvisa\b"),
     (
         "authorization",
         r"(authori[sz]ed|authori[sz]ation|eligible|legal(ly)? (right|able|entitled|permitted)|"
         r"right|permit(ted)?|entitled) (to|for) (legally )?work|work (permit|authori[sz]ation)",
+    ),
+    (
+        "current_salary",
+        r"\b(current|present|last|previous|existing) (\w+ ){0,3}(salary|ctc|compensation|pay)\b",
     ),
     ("salary", r"\bsalary|compensation expect|(expected|desired) (compensation|pay|ctc)|gehalt"),
     ("notice_period", r"notice period|kündigungsfrist"),
@@ -99,7 +107,8 @@ _THIS_JOB = re.compile(
     re.I,
 )
 # These depend on where the job is.
-PER_COUNTRY = {"sponsorship", "authorization", "salary", "relocation"}
+PERMISSION = {"sponsorship", "authorization", "without_sponsorship", "permission"}
+PER_COUNTRY = PERMISSION | {"salary", "relocation"}
 # Known for sure from the profile, so they are not kept twice.
 FROM_PROFILE = {
     "resume", "first_name", "last_name", "full_name", "email", "phone", "linkedin", "github",
@@ -141,7 +150,7 @@ def classify(field: FormField, name: str = "") -> FormField:
         or _SECRET.search(label)
         or re.search(r"^eeo|gender|ethnic|veteran|disabil|^race$|pronoun|consent", name, re.I)
     )
-    if topic in ("sponsorship", "authorization") and field.kind != "checkbox":
+    if topic in PERMISSION and field.kind != "checkbox":
         personal = False
     open_question = (
         long_text

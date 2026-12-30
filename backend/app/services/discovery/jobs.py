@@ -75,33 +75,39 @@ def _title_has(words: list[str]) -> ColumnElement[bool]:
     return and_(*(Job.title_key.contains(f" {word} ", autoescape=True) for word in words))
 
 
-def matches_preferences(prefs: UserPreferences) -> list[ColumnElement[bool]]:
-    """Conditions from the user's preferences.
+def preference_checks(prefs: UserPreferences) -> dict[str, ColumnElement[bool]]:
+    """Conditions from the user's preferences, each with a name.
 
     A posting that does not state something is kept: only a stated mismatch rules it out.
     """
-    out: list[ColumnElement[bool]] = []
+    out: dict[str, ColumnElement[bool]] = {}
     if prefs.target_roles:
-        out.append(or_(*(_title_has(role_words(r)) for r in prefs.target_roles)))
+        out["role"] = or_(*(_title_has(role_words(r)) for r in prefs.target_roles))
     if prefs.target_countries:
-        out.append(or_(_any_country(prefs.target_countries), func.cardinality(Job.countries) == 0))
+        out["country"] = or_(
+            _any_country(prefs.target_countries), func.cardinality(Job.countries) == 0
+        )
     if prefs.work_modes:
-        out.append(or_(Job.workplace.in_(prefs.work_modes), Job.workplace.is_(None)))
+        out["workplace"] = or_(Job.workplace.in_(prefs.work_modes), Job.workplace.is_(None))
     if prefs.employment_types:
-        out.append(or_(Job.employment.in_(prefs.employment_types), Job.employment.is_(None)))
+        out["employment"] = or_(
+            Job.employment.in_(prefs.employment_types), Job.employment.is_(None)
+        )
     if prefs.experience_level:
-        out.append(or_(Job.level == prefs.experience_level, Job.level.is_(None)))
+        out["level"] = or_(Job.level == prefs.experience_level, Job.level.is_(None))
     if prefs.min_salary and prefs.salary_currency:
         # Salaries are compared only when both are in the same currency and period.
-        out.append(
-            or_(
-                Job.salary_max.is_(None),
-                Job.salary_currency != prefs.salary_currency,
-                Job.salary_period != prefs.salary_period,
-                Job.salary_max >= prefs.min_salary,
-            )
+        out["salary"] = or_(
+            Job.salary_max.is_(None),
+            Job.salary_currency != prefs.salary_currency,
+            Job.salary_period != prefs.salary_period,
+            Job.salary_max >= prefs.min_salary,
         )
     return out
+
+
+def matches_preferences(prefs: UserPreferences) -> list[ColumnElement[bool]]:
+    return list(preference_checks(prefs).values())
 
 
 def _conditions(db: Session, user_id: uuid.UUID, f: JobFilters) -> list[ColumnElement[bool]]:

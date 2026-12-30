@@ -59,8 +59,9 @@ def record(
 
 
 def move(
-    db: Session, app: Application, status: str, message: str | None, by: str = "agent"
-) -> None:
+    db: Session, app: Application, status: str, message: str | None, by: str = "agent",
+    title: str | None = None,
+) -> None:  # fmt: skip
     """Change the state, add it to the history, and notify about it. Does not commit."""
     app.status, app.message = status, message and message[:500]
     app.alerted_at = None
@@ -75,7 +76,7 @@ def move(
             app.user_id,
             "application",
             f"application:{app.id}:{status}:{int(now.timestamp() * 1000)}",
-            TITLES[status].format(name_of(app)),
+            title or TITLES[status].format(name_of(app)),
             f"/applications/{app.id}",
             message or "",
         )

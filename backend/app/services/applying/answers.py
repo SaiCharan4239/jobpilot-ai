@@ -20,10 +20,12 @@ from app.schemas.profile import Personal, Preferences, ProfileDocument
 from app.services.applying.questions import (
     FROM_PROFILE,
     PER_COUNTRY,
+    PERMISSION,
     countries_in,
     depends_on_job,
     normal,
     similarity,
+    topic_of,
 )
 
 SIMILAR = 0.7
@@ -69,7 +71,9 @@ def _likely_name(topic: str, p: Personal) -> str | None:
 
 
 def key_of(topic: str | None, question: str, countries: list[str]) -> str:
-    about = f"topic:{topic}" if topic else f"question:{normal(question)}"
+    about = (
+        f"topic:{topic}" if topic not in (None, "permission") else f"question:{normal(question)}"
+    )
     return hashlib.sha256(f"{about}|{','.join(sorted(countries))}".encode()).hexdigest()
 
 
@@ -109,6 +113,9 @@ def fits(f: FormField, value: Value) -> Value:
             hits = [
                 o for o in f.options if normal(re.sub(r"\(.*?\)|\+\d+", "", o)) == normal(wanted)
             ]
+        if hits == [None] and normal(str(items[0])) in ("yes", "no"):
+            # "Yes, I am": the only choice that starts with it.
+            return _yes_no(f, normal(str(items[0])) == "yes")
         if None in hits or not hits:
             return None
         if f.kind == "multi":
@@ -131,6 +138,11 @@ def fits(f: FormField, value: Value) -> Value:
     return str(value)
 
 
+def _twisted(label: str) -> bool:
+    """A question about permission that is asked the other way round."""
+    return bool(_NEGATIVE.search(re.sub(r"\bwithout\b", "", label, flags=re.I)))
+
+
 def _work_permission(f: FormField, known: Known) -> Answer | None:
     w = known.profile.work_authorization
     where = scope_of(f, known)
@@ -140,14 +152,14 @@ def _work_permission(f: FormField, known: Known) -> Answer | None:
     needs = w.requires_sponsorship
     place = country_name(where[0])
     result: bool | None = None
-    both = re.search(r"sponsor", f.label, re.I) and re.search(
-        r"authori|eligible|right to", f.label, re.I
-    )
-    if both:
-        # "Can you work there without sponsorship?" and the like: too easy to read wrongly.
+    if f.topic == "permission" or _twisted(f.label):
         return None
     if f.topic == "authorization":
         result = True if allowed else None
+    elif f.topic == "without_sponsorship":
+        result = True if allowed and needs == "no" else None
+        if not allowed and needs == "yes":
+            result = False
     elif allowed:
         result = False if needs == "no" else None
     elif needs == "yes":
@@ -205,6 +217,11 @@ def _from_bank(f: FormField, known: Known) -> Answer | None:
     if where is not None:
         for topic in dict.fromkeys((f.topic, None)):
             row = by_key.get(key_of(topic, f.label, where))
+            if row and normal(row.question) != normal(f.label):
+                if topic and topic_of(row.question) != topic:
+                    continue  # kept by an earlier version, which understood it differently
+                if topic in PERMISSION and (_twisted(f.label) or _twisted(row.question)):
+                    continue
             value = fits(f, _value(row)) if row else None
             if row and value is not None:
                 known.used.append(row)
@@ -235,7 +252,7 @@ def find(f: FormField, known: Known) -> Answer:
     """The answer to one question, or an empty one."""
     if f.personal_choice or f.kind == "file":
         return Answer()
-    if f.topic in ("sponsorship", "authorization"):
+    if f.topic in PERMISSION:
         # What the user stated for this country wins over what follows from the profile.
         return _from_bank(f, known) or _work_permission(f, known) or Answer()
     if stated := _from_profile(f, known):

@@ -4,7 +4,7 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
-import { ApplyButton } from "@/components/apply";
+import { ApplyButton, AutomaticNote } from "@/components/apply";
 import { JobResumePanel, ShortlistButton } from "@/components/job-resume";
 import { MatchPanel } from "@/components/match";
 import { Button } from "@/components/ui/button";
@@ -54,6 +54,7 @@ export default function JobPage() {
           ))}
         </div>
       )}
+      {!job.closed_at && <AutomaticNote job={job} />}
       <MatchPanel job={job} refresh={() => void mutate()} />
       {(!job.closed_at || job.resume_status) && <JobResumePanel job={job} refresh={() => void mutate()} />}
       <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_18rem]">
