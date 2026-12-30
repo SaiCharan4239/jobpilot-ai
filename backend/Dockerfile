@@ -1,4 +1,4 @@
-FROM python:3.13-slim
+FROM python:3.13-slim AS base
 # Fonts for generated PDFs: Liberation looks like Arial and Times, DejaVu has rarer characters
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core fonts-liberation \
   && rm -rf /var/lib/apt/lists/*
@@ -11,6 +11,16 @@ COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
 RUN useradd --uid 1000 app && mkdir -p /data && chown app /data
+
+
+# The worker also opens websites that show their jobs only in a browser.
+FROM base AS worker
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
+RUN playwright install --with-deps --only-shell chromium && rm -rf /var/lib/apt/lists/*
+USER app
+CMD ["celery", "-A", "app.worker.main", "worker", "--pool", "threads", "--concurrency", "6"]
+
+FROM base AS web
 USER app
 EXPOSE 8000
 # Client addresses are read from X-Forwarded-For by the app itself (see TRUSTED_PROXY_HOPS).

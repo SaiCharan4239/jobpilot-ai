@@ -42,7 +42,8 @@ class CompanySource(IdMixin, TimestampMixin, Base):
         ForeignKey("companies.id", ondelete="CASCADE"), index=True
     )
     ats: Mapped[str] = mapped_column(String(30))
-    token: Mapped[str] = mapped_column(String(100))
+    # What names the board on its platform. For a company's own website, the address of its list.
+    token: Mapped[str] = mapped_column(String(600))
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(300))
@@ -59,7 +60,7 @@ class UserCompany(IdMixin, TimestampMixin, Base):
         UniqueConstraint("user_id", "company_id"),
         Index("uq_user_companies_user_id_name", "user_id", text("lower(name)"), unique=True),
         CheckConstraint(
-            "status IN ('pending', 'connected', 'choose', 'not_found', 'unsupported', 'error')",
+            "status IN ('pending', 'connected', 'choose', 'not_found', 'error')",
             name="status",
         ),
         CheckConstraint("status <> 'connected' OR company_id IS NOT NULL", name="connected"),

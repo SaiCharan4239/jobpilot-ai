@@ -16,8 +16,8 @@ from app.models import Company, CompanySource, Job, User, UserCompany
 from app.schemas.discovery import CompanyCreate, CompanyUpdate
 from app.services import audit
 from app.services.automation import schedules
-from app.services.discovery.resolve import Unsupported, from_name, from_url, same_name
-from app.services.discovery.sync import sync_source
+from app.services.discovery.resolve import by_website, from_name, from_url, same_name
+from app.services.discovery.sync import read_board, sync_source
 
 log = logging.getLogger(__name__)
 MAX_COMPANIES = 200
@@ -160,7 +160,9 @@ def _connect(follow_id: uuid.UUID, ats: str, token: str, board: Board | None = N
         board = None  # a quick look by name, without descriptions
     if known is None and board is None:
         # Read it before anything is stored, so a board that does not exist is never added.
-        board = CONNECTORS[ats].fetch(token, set())
+        follower = select(UserCompany.user_id).where(UserCompany.id == follow_id)
+        with SessionLocal() as db:
+            board = read_board(db, ats, token, set(), follower)
     with SessionLocal() as db:
         row = db.get(UserCompany, follow_id, with_for_update=True)
         if row is None or row.status != "pending":
@@ -208,7 +210,9 @@ def _lookup(follow_id: uuid.UUID, name: str, url: str | None) -> None:
     certain = [f for f in found if same_name(f.board.name, name)]
     if len(certain) == 1:
         _connect(follow_id, certain[0].ats, certain[0].token, certain[0].board)
-    elif found:
+        return
+    found += by_website(name, {(f.ats, f.token) for f in found})
+    if found:
         # A board can belong to another company with a similar name, so the person decides.
         _finish(
             follow_id,
@@ -221,8 +225,8 @@ def _lookup(follow_id: uuid.UUID, name: str, url: str | None) -> None:
                     "platform": CONNECTORS[f.ats].label,
                     "name": f.board.name,
                     "url": CONNECTORS[f.ats].board_url(f.token),
-                    "open_jobs": len(f.board.jobs),
-                    "sample_titles": [j.title for j in f.board.jobs[:3]],
+                    "open_jobs": len(f.board.jobs) + len(f.board.unchanged),
+                    "sample_titles": (f.board.listed or [j.title for j in f.board.jobs])[:3],
                 }
                 for f in found
             ],
@@ -231,7 +235,7 @@ def _lookup(follow_id: uuid.UUID, name: str, url: str | None) -> None:
         _finish(
             follow_id,
             "not_found",
-            "No job board was found under this name. Add the address of the careers page.",
+            "No jobs were found under this name. Add the address of the company's careers page.",
         )
 
 
@@ -250,10 +254,6 @@ def resolve(follow_id: uuid.UUID, choice: tuple[str, str] | None = None) -> None
             _connect(follow_id, *choice)
         else:
             _lookup(follow_id, name, url)
-    except Unsupported as exc:
-        _finish(
-            follow_id, "unsupported", f"This company uses {exc}, which JobPilot cannot read yet."
-        )
     except FetchError as exc:
         _finish(follow_id, "error", str(exc))
     except Exception:

@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     sponsor_registers_enabled: bool = True
     sponsor_register_max_age_days: int = 7
 
+    # Browser for pages that need one. Empty path: the one that Playwright installed.
+    browser_path: str | None = None
+    browser_sandbox: bool = True
+
     resume_max_bytes: int = 5 * 1024 * 1024
     resume_max_pages: int = 20
     resumes_per_user: int = 25

@@ -16,8 +16,6 @@ import { COUNTRIES, countryName } from "@/lib/reference";
 import { useProfile } from "@/lib/use-profile";
 import { formatDate } from "@/lib/utils";
 
-const PLATFORMS = "Greenhouse, Lever, Ashby and SmartRecruiters";
-
 export default function CompaniesPage() {
   const { data, error, mutate } = useSWR<Company[]>("/companies", fetcher, {
     refreshInterval: (list) => (list?.some((c) => c.status === "pending") ? 2000 : 0),
@@ -29,7 +27,7 @@ export default function CompaniesPage() {
 
   return (
     <>
-      <PageHeader title="Companies" description={`JobPilot reads the public job boards of companies that use ${PLATFORMS}.`}>
+      <PageHeader title="Companies" description="JobPilot reads the open jobs on each company's own careers page. If a site does not allow that, you see it here.">
         {data.length > 0 && <AddCompanies known={data} onDone={refresh} />}
       </PageHeader>
       {data.length === 0 ? (
@@ -88,8 +86,7 @@ function CompanyRow({ company, refresh }: { company: Company; refresh: () => Pro
             {company.name}
             {company.status === "pending" && <Badge>Looking for jobs</Badge>}
             {company.status === "choose" && <Badge tone="primary">Confirm the job board</Badge>}
-            {company.status === "unsupported" && <Badge tone="bad">Not supported yet</Badge>}
-            {(company.status === "not_found" || company.status === "error") && <Badge tone="bad">No job board</Badge>}
+            {(company.status === "not_found" || company.status === "error") && <Badge tone="bad">Jobs not found</Badge>}
           </h2>
           {facts.length > 0 && <p className="text-sm text-muted-foreground">{facts.join(", ")}</p>}
           {source && (

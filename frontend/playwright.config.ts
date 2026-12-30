@@ -51,9 +51,11 @@ export default defineConfig({
         SPONSOR_REGISTERS_ENABLED: "false",
         ATS_API_OVERRIDES: JSON.stringify(
           Object.fromEntries(
-            ["ashby", "greenhouse", "lever", "lever_eu", "smartrecruiters"].map((id) => [id, "http://localhost:8200"]),
+            ["ashby", "greenhouse", "lever", "lever_eu", "smartrecruiters", "workday", "oracle", "wikidata"].map((id) => [id, "http://localhost:8200"]),
           ),
         ),
+        BROWSER_PATH: process.env.CHROMIUM_PATH ?? "",
+        BROWSER_SANDBOX: process.env.CHROMIUM_PATH ? "false" : "true",
         DISCOVERY_MIN_INTERVAL_MINUTES: "0",
       },
     },

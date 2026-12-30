@@ -6,17 +6,18 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, text, update
+from sqlalchemy import Select, select, text, update
 from sqlalchemy.orm import Session, load_only
 
 from app.connectors import CONNECTORS
-from app.connectors.base import Board, RawJob
+from app.connectors.base import Board, RawJob, Search
 from app.connectors.http import FetchError
 from app.core.config import get_settings
 from app.core.db import SessionLocal
-from app.models import CompanySource, Job, JobEvent
+from app.models import CompanySource, Job, JobEvent, UserCompany, UserPreferences
 from app.schemas.common import clean_url
 from app.services.discovery.describe import extract_details, html_to_text, level_of, title_key
+from app.services.discovery.jobs_text import country_names
 from app.services.discovery.places import countries_of
 
 log = logging.getLogger(__name__)
@@ -89,7 +90,8 @@ def store_board(db: Session, source: CompanySource, board: Board) -> SyncResult:
     was_open = sum(job.closed_at is None for job in existing.values())
     source.last_checked_at = source.last_success_at = now
     source.last_error = None
-    if not board.jobs and was_open and source.empty_checks == 0:
+    nothing = not board.jobs and not board.unchanged and not board.partial
+    if nothing and was_open and source.empty_checks == 0:
         source.empty_checks = 1
         result.open = was_open
         return result
@@ -138,14 +140,24 @@ def store_board(db: Session, source: CompanySource, board: Board) -> SyncResult:
         job.dedupe_key = _dedupe_key(values, job.description, external_id)
         job.last_verified_at = now
 
+    for external_id in board.unchanged - seen:
+        if job := existing.get(external_id):
+            seen.add(external_id)
+            job.last_verified_at = now
+            if job.closed_at is not None:
+                job.closed_at = None
+                db.add(JobEvent(job_id=job.id, kind="reopened"))
+                result.new += 1
+
     for external_id, job in existing.items():
-        if external_id not in seen and job.closed_at is None:
+        missing = external_id in board.gone if board.partial else external_id not in seen
+        if missing and job.closed_at is None:
             job.closed_at = now
             db.add(JobEvent(job_id=job.id, kind="closed"))
             result.closed += 1
     db.flush()
     _mark_duplicates(db, source.company_id)
-    result.open = len(seen)
+    result.open = sum(job.closed_at is None for job in existing.values())
     return result
 
 
@@ -165,6 +177,29 @@ def _mark_duplicates(db: Session, company_id: uuid.UUID) -> None:
             job.duplicate_of_id = wanted
 
 
+def read_board(
+    db: Session, ats: str, token: str, known: set[str], followers: Select[tuple[uuid.UUID]]
+) -> Board:
+    """Read a board. Where not everything can be read, what the followers want comes first."""
+    connector = CONNECTORS[ats]
+    if not getattr(connector, "searches", False):
+        return connector.fetch(token, known)
+    wanted = _searches(db, followers)
+    db.rollback()  # reading can take minutes, so no transaction stays open
+    return connector.search(token, known, wanted)  # type: ignore[attr-defined]
+
+
+def _searches(db: Session, followers: Select[tuple[uuid.UUID]]) -> list[Search]:
+    rows = db.scalars(select(UserPreferences).where(UserPreferences.user_id.in_(followers)))
+    wanted = {
+        Search(role, country_names([code]) if code else "")
+        for prefs in rows
+        for role in prefs.target_roles[:10] or [""]
+        for code in prefs.target_countries[:10] or [""]
+    }
+    return sorted(wanted)
+
+
 def sync_source(source_id: uuid.UUID, board: Board | None = None) -> SyncResult:
     """Read a board and store it. `board` may be passed if it was just read."""
     with SessionLocal() as lock_db:
@@ -175,6 +210,7 @@ def sync_source(source_id: uuid.UUID, board: Board | None = None) -> SyncResult:
         with SessionLocal() as db:
             source = db.get_one(CompanySource, source_id)
             ats, token, checked = source.ats, source.token, source.last_checked_at
+            company_id = source.company_id
             known = set(
                 db.scalars(
                     select(Job.external_id).where(
@@ -187,7 +223,11 @@ def sync_source(source_id: uuid.UUID, board: Board | None = None) -> SyncResult:
             return SyncResult(skipped=True)
         try:
             if board is None:
-                board = CONNECTORS[ats].fetch(token, known)
+                followers = select(UserCompany.user_id).where(
+                    UserCompany.company_id == company_id, UserCompany.monitoring
+                )
+                with SessionLocal() as db:
+                    board = read_board(db, ats, token, known, followers)
         except FetchError as exc:
             # A failed check says nothing about the jobs, so they stay as they were.
             with SessionLocal() as db:

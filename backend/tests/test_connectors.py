@@ -60,6 +60,14 @@ def test_smartrecruiters_reads_details_only_when_needed(ats):
         ("https://jobs.lever.co/fjord", "lever", "fjord"),
         ("https://jobs.eu.lever.co/fjord", "lever_eu", "fjord"),
         ("https://careers.smartrecruiters.com/HarborCare", "smartrecruiters", "HarborCare"),
+        ("https://big.wd3.myworkdayjobs.com/en-US/Ext/job/Oslo/Chef_R1", "workday", "big.wd3/Ext"),
+        (
+            "https://ab.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+            "oracle",
+            "ab.fa.oraclecloud.com/CX_1",
+        ),
+        ("https://careers-harbor.icims.com/jobs/intro", "icims", "careers-harbor.icims.com"),
+        ("https://careers.google.com/", "google", "google"),
     ],
 )
 def test_board_addresses(url, ats_id, token):
@@ -73,6 +81,8 @@ def test_board_addresses(url, ats_id, token):
         "https://jobs.lever.co/..%2f..%2fadmin",
         "https://jobs.lever.co/",
         "https://evil.example/jobs.lever.co/fjord",
+        "https://big.wd3.myworkdayjobs.com.evil.example/Ext",
+        "https://google.com.evil.example/about/careers",
     ],
 )
 def test_lookalike_board_addresses_are_refused(url):
@@ -85,11 +95,15 @@ def test_careers_page_leads_to_its_board(monkeypatch):
         "https://lumen.example/careers": '<script src="https://boards.greenhouse.io/embed/'
         'job_board/js?for=lumen&amp;b=1"></script>',
         "https://big.example/": '<a href="https://big.wd3.myworkdayjobs.com/en-US/x">Jobs</a>',
+        "https://small.example/": '<a href="https://small.teamtailor.com/">Jobs</a>',
     }
     monkeypatch.setattr(resolve, "get_page", lambda url: (url, pages[url]))
     assert resolve.from_url("https://lumen.example/") == ("greenhouse", "lumen")
-    with pytest.raises(resolve.Unsupported, match="Workday"):
-        resolve.from_url("https://big.example/")
+    assert resolve.from_url("https://big.example/") == ("workday", "big.wd3/x")
+    assert resolve.from_url("https://small.example/") == (
+        "site",
+        "https://small.teamtailor.com/jobs",
+    )
 
 
 @pytest.mark.parametrize(

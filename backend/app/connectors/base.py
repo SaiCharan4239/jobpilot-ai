@@ -53,6 +53,32 @@ class Board:
     jobs: list[RawJob]
     name: str | None = None  # the company's name, if the platform states it
     skipped: int = 0  # postings that were malformed
+    # Stored postings that are still listed and were not read again.
+    unchanged: set[str] = field(default_factory=set)
+    # Only some of the open jobs were read, so a job that is missing is not a closed one.
+    partial: bool = False
+    # Stored postings that were looked for and are gone. Used with `partial`.
+    gone: set[str] = field(default_factory=set)
+    listed: list[str] = field(default_factory=list)  # titles seen, also of postings not read
+
+
+@dataclass(frozen=True, order=True)
+class Search:
+    role: str
+    country: str  # name
+
+
+def relevance(text: str, wanted: list[Search]) -> int:
+    """How well a posting fits what is looked for, to decide what is read first."""
+    text = re.sub(r"[^a-z0-9]+", " ", text.lower())
+    return max(
+        (
+            2 * sum(word in text for word in re.findall(r"[a-z0-9]{3,}", s.role.lower()))
+            + (bool(s.country) and s.country.lower() in text)
+            for s in wanted
+        ),
+        default=0,
+    )
 
 
 class Connector(Protocol):
@@ -67,6 +93,14 @@ class Connector(Protocol):
 
     def fetch(self, token: str, with_details: Collection[str]) -> Board:
         """All open jobs. `with_details` holds ids whose description is already stored."""
+
+
+class SearchConnector(Connector, Protocol):
+    """A platform that can only be searched, not listed in full."""
+
+    searches: bool
+
+    def search(self, token: str, with_details: Collection[str], wanted: list[Search]) -> Board: ...
 
 
 def api_base(connector_id: str, default: str) -> str:

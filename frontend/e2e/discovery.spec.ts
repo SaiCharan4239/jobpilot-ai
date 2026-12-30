@@ -75,10 +75,12 @@ test("new and closed jobs show up after a check", async ({ page }) => {
   await signUp(page, uniqueEmail("noor"));
   await page.goto("/companies");
   await page.getByRole("button", { name: "Add companies" }).click();
-  await page.getByLabel("One company per line").fill(`https://jobs.ashbyhq.com/${board}\nBig Corp, https://big.wd3.myworkdayjobs.com/careers`);
-  await page.getByRole("button", { name: "Add 2 companies" }).click();
+  await page.getByLabel("One company per line").fill(`https://jobs.ashbyhq.com/${board}\nBig Corp, https://big.wd3.myworkdayjobs.com/en-US/careers\nPlain Tables, https://tables.example/`);
+  await page.getByRole("button", { name: "Add 3 companies" }).click();
   await expect(page.getByRole("link", { name: "2 open jobs" })).toBeVisible();
-  await expect(page.getByText("This company uses Workday")).toBeVisible();
+  await expect(page.getByRole("link", { name: "1 open job" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Workday job board" })).toBeVisible();
+  await expect(page.getByText("The site could not be reached.")).toBeVisible();
 
   await setBoard(page, board, [job("1", "Barista"), job("3", "Cook")]);
   await page.goto("/jobs");
@@ -102,7 +104,7 @@ test("new and closed jobs show up after a check", async ({ page }) => {
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   await expect(page.getByRole("heading", { name: board })).toBeHidden();
   await page.goto("/jobs");
-  await expect(page.getByText("No open jobs were found")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "1 job" })).toBeVisible(); // of Big Corp
 });
 
 test("scores explain themselves, and restrictions stay visible", async ({ page }) => {

@@ -39,7 +39,7 @@ class CompanyUpdate(Strict):
 
 class BoardChoice(Strict):
     ats: str = Field(max_length=30)
-    token: str = Field(max_length=100)
+    token: str = Field(max_length=600)
 
 
 class Candidate(BoardChoice):
@@ -91,7 +91,7 @@ class CompanyOut(Strict):
     industry: str | None
     country: str | None
     monitoring: bool
-    status: Literal["pending", "connected", "choose", "not_found", "unsupported", "error"]
+    status: Literal["pending", "connected", "choose", "not_found", "error"]
     status_message: str | None
     candidates: list[Candidate]
     sources: list[SourceOut]

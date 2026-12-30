@@ -21,6 +21,13 @@ createServer(async (request, response) => {
   if (pathname.startsWith("/posting-api/job-board/") && boards.has(token)) {
     return send(200, { jobs: boards.get(token) });
   }
+  // One Workday site. Its list has no descriptions, like the real ones.
+  if (pathname === "/wday/cxs/big/careers/jobs") {
+    return send(200, { total: 1, jobPostings: [{ title: "Glass Blower", externalPath: "/job/Oslo/Glass-Blower_R1" }] });
+  }
+  if (pathname === "/wday/cxs/big/careers/job/Oslo/Glass-Blower_R1") {
+    return send(200, { jobPostingInfo: { jobDescription: "<p>Make glasses.</p>", location: "Oslo", country: { descriptor: "Norway" } } });
+  }
   if (pathname.endsWith("/postings")) return send(200, { totalFound: 0, content: [] });
   send(404, {});
 }).listen(8200, "localhost");

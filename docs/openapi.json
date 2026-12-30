@@ -4309,7 +4309,7 @@
           },
           "token": {
             "type": "string",
-            "maxLength": 100,
+            "maxLength": 600,
             "title": "Token"
           }
         },
@@ -4372,7 +4372,7 @@
           },
           "token": {
             "type": "string",
-            "maxLength": 100,
+            "maxLength": 600,
             "title": "Token"
           },
           "platform": {
@@ -4804,7 +4804,6 @@
               "connected",
               "choose",
               "not_found",
-              "unsupported",
               "error"
             ],
             "title": "Status"

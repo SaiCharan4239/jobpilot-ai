@@ -2,7 +2,9 @@
 # App: http://localhost:3000   Emails sent by the app: http://localhost:8025
 
 x-backend: &backend
-  build: ./backend
+  build:
+    context: ./backend
+    target: web
   env_file: .env
   environment:
     DATABASE_URL: postgresql+psycopg://jobpilot:jobpilot@postgres:5432/jobpilot
@@ -60,7 +62,13 @@ services:
   # Searches, scores, resume reading and emails.
   worker:
     <<: *backend
+    build:
+      context: ./backend
+      target: worker
     command: celery -A app.worker.main worker --pool threads --concurrency 6
+    # Lets the browser keep websites in its own sandbox. Everything else stays as Docker's default.
+    security_opt:
+      - seccomp:./backend/browser-seccomp.json
     restart: unless-stopped
     depends_on: &after-migration
       migrate:

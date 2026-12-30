@@ -1310,7 +1310,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "connected" | "choose" | "not_found" | "unsupported" | "error";
+            status: "pending" | "connected" | "choose" | "not_found" | "error";
             /** Status Message */
             status_message: string | null;
             /** Candidates */

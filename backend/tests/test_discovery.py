@@ -203,8 +203,12 @@ def test_finding_a_company_by_name(client, ats):
 
 
 def test_lookup_problems_are_explained_and_can_be_fixed(client, ats):
-    workday = follow(client, "Big Corp", "https://big.wd3.myworkdayjobs.com/en-US/careers")
-    assert workday["status"] == "unsupported" and "Workday" in workday["status_message"]
+    ats.pages["https://shy.example/careers"] = 403
+    shy = follow(client, "Shy", "https://shy.example/careers")
+    assert shy["status"] == "error" and "does not let automated tools" in shy["status_message"]
+    ats.pages["https://plain.example/"] = "<h1>We make tables</h1>"
+    plain = follow(client, "Plain", "https://plain.example/")
+    assert plain["status"] == "error" and "found no list of jobs" in plain["status_message"]
     missing = follow(client, "Typo", "https://jobs.ashbyhq.com/typo")
     assert missing["status"] == "error"
     with SessionLocal() as db:

@@ -2,20 +2,25 @@
 
 import ipaddress
 import json
+import re
 import socket
 import threading
 import time
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 from urllib.request import getproxies
-from urllib.robotparser import RobotFileParser
 
 import httpx
 
+from app.core.config import get_settings
+
 USER_AGENT = "JobPilotBot/0.2"
 MAX_API_BYTES = 80 * 1024 * 1024  # large employers publish well over 10 MB
-MAX_PAGE_BYTES = 4 * 1024 * 1024
+MAX_PAGE_BYTES = 8 * 1024 * 1024
+REFUSED = 403  # by the site itself, or by its robots.txt
 MIN_DELAY = 0.25  # seconds between requests to one host
+SLOW = {"myworkdayjobs.com": 3}  # times slower, for platforms that object sooner
 
 _transport: httpx.BaseTransport | None = None  # tests put a stand-in here
 _last_request: dict[str, float] = {}
@@ -36,9 +41,10 @@ class FetchError(Exception):
 
 def _wait_turn(host: str) -> None:
     """Space out requests to the same host across threads."""
+    delay = MIN_DELAY * next((n for d, n in SLOW.items() if host.endswith(d)), 1)
     with _lock:
         now = time.monotonic()
-        start = max(now, _last_request.get(host, 0) + MIN_DELAY)
+        start = max(now, _last_request.get(host, 0) + delay)
         _last_request[host] = start
     time.sleep(max(0, start - now))
 
@@ -55,8 +61,13 @@ def _read(response: httpx.Response, limit: int, deadline: float) -> bytes:
     return b"".join(chunks)
 
 
-def get_json(url: str, params: dict[str, Any] | None = None) -> Any:
-    """Read a job platform's public API. `url` is built by a connector, never by a user."""
+def get_json(
+    url: str, params: dict[str, Any] | None = None, body: dict[str, Any] | None = None
+) -> Any:
+    """Read a job platform's public API. `url` is built by a connector, never by a user.
+
+    With `body` the question is sent as JSON, for platforms whose search works that way.
+    """
     host = urlsplit(url).netloc
     for attempt in range(3):
         _wait_turn(host)
@@ -64,9 +75,10 @@ def get_json(url: str, params: dict[str, Any] | None = None) -> Any:
             with (
                 _client(30) as client,
                 client.stream(
-                    "GET",
+                    "POST" if body is not None else "GET",
                     url,
                     params=params,
+                    json=body,
                     headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
                 ) as response,
             ):
@@ -113,6 +125,8 @@ def _get_once(url: str, limit: int, seconds: int = 30) -> tuple[int, str | None,
         literal = None
     if literal or "." not in host or host.endswith((".local", ".internal", ".localhost")):
         raise FetchError("This address is not a public website.")
+    if _transport is None and get_settings().environment == "test":
+        raise FetchError("The site could not be reached.")  # tests never leave this machine
 
     request_url = httpx.URL(url)
     extensions: dict[str, Any] = {}
@@ -149,24 +163,85 @@ def _follow(url: str, limit: int, seconds: int = 30) -> tuple[int, str, bytes]:
     raise FetchError("The site redirects too many times.")
 
 
-def _allowed_by_robots(url: str) -> bool:
+@dataclass
+class _Rules:
+    """robots.txt with the wildcards that sites use and Python's own parser does not know."""
+
+    read_at: float
+    lines: list[tuple[bool, re.Pattern[str], int]]  # allowed, path, length of the rule
+    sitemaps: list[str]
+
+
+def _parse_robots(text: str) -> _Rules:
+    own: list[tuple[bool, str]] = []
+    everyone: list[tuple[bool, str]] = []
+    sitemaps, agents, in_rules, own_group = [], [], False, False
+    for line in text.splitlines():
+        key, _, value = line.split("#")[0].partition(":")
+        key, value = key.strip().lower(), value.strip()
+        if key == "sitemap" and value:
+            sitemaps.append(value)
+        elif key == "user-agent":
+            if in_rules:
+                agents, in_rules = [], False
+            agents.append(value.lower())
+        elif key in ("allow", "disallow"):
+            in_rules = True
+            ours = [a for a in agents if a != "*" and a and USER_AGENT.lower().startswith(a)]
+            own_group = own_group or bool(ours)
+            if value and ours:
+                own.append((key == "allow", value))
+            elif value and "*" in agents:
+                everyone.append((key == "allow", value))
+    lines = []
+    for allowed, path in own if own_group else everyone:
+        rule = re.escape(path).replace(r"\*", ".*")
+        rule = rule.removesuffix(r"\$") + "$" if path.endswith("$") else rule
+        lines.append((allowed, re.compile(rule), len(path)))
+    return _Rules(time.monotonic(), lines, sitemaps)
+
+
+_robots: dict[str, _Rules] = {}
+_ROBOTS_KEPT = 3600
+
+
+def _rules_for(url: str) -> _Rules:
     root = "{0.scheme}://{0.netloc}".format(urlsplit(url))
+    known = _robots.get(root)
+    if known and time.monotonic() - known.read_at < _ROBOTS_KEPT:
+        return known
     try:
         status, _, body = _follow(f"{root}/robots.txt", 512 * 1024)
+        text = body.decode("utf-8", "replace") if status == 200 else ""
     except FetchError:
-        return True  # the page request itself will report the problem
-    if status != 200:
-        return True
-    rules = RobotFileParser()
-    rules.parse(body.decode("utf-8", "replace").splitlines())
-    return rules.can_fetch(USER_AGENT, url)
+        text = ""  # the page request itself will report the problem
+    if len(_robots) > 500:
+        _robots.clear()
+    _robots[root] = rules = _parse_robots(text)
+    return rules
+
+
+def allowed_by_robots(url: str) -> bool:
+    """The longest matching rule decides, and "allow" wins a tie, as in RFC 9309."""
+    parts = urlsplit(url)
+    path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+    hits = [
+        (length, allowed) for allowed, rule, length in _rules_for(url).lines if rule.match(path)
+    ]
+    return max(hits)[1] if hits else True
+
+
+def sitemaps_of(url: str) -> list[str]:
+    return _rules_for(url).sitemaps
 
 
 def get_page(url: str) -> tuple[str, str]:
     """Fetch a careers page a user gave us. Returns the final address and the HTML."""
-    if not _allowed_by_robots(url):
-        raise FetchError("This site asks automated tools not to read the page.")
+    if not allowed_by_robots(url):
+        raise FetchError("This site asks automated tools not to read the page.", REFUSED)
     status, final, body = _follow(url, MAX_PAGE_BYTES)
+    if status in (401, 403, 429):
+        raise FetchError("This site does not let automated tools read its pages.", REFUSED)
     if status != 200:
         raise FetchError(f"The page answered with status {status}.", status)
     return final, body.decode("utf-8", "replace")

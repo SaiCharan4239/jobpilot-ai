@@ -1,5 +1,7 @@
 """Synthetic job platform answers, in the documented shape. Every company here is invented."""
 
+from app.browser.page import BrowserError
+from app.browser.render import Rendered
 from app.connectors.http import FetchError
 
 ASHBY_JOB = {
@@ -87,6 +89,20 @@ class FakeAts:
     def __init__(self) -> None:
         self.answers: dict[str, object] = {}
         self.calls: list[str] = []
+        self.pages: dict[str, object] = {}  # address to HTML, or to a status
+        self.shown: dict[str, str] = {}  # what a browser shows there
+
+    def page(self, url: str, _limit: int, _seconds: int = 30) -> tuple[int, str | None, bytes]:
+        self.calls.append(url)
+        found = self.pages.get(url, 404)
+        if isinstance(found, int):
+            return found, None, b""
+        return (200, None, found) if isinstance(found, bytes) else (200, None, str(found).encode())
+
+    def render(self, url: str) -> Rendered:
+        if url not in self.shown:
+            raise BrowserError("The application page could not be opened.")
+        return Rendered(url, self.shown[url], [])
 
     def ashby(self, token: str, *jobs: dict) -> None:
         self.answers[f"https://api.ashbyhq.com/posting-api/job-board/{token}"] = {
@@ -97,9 +113,11 @@ class FakeAts:
         base = f"https://boards-api.greenhouse.io/v1/boards/{token}"
         self.answers |= {base: {"name": name}, f"{base}/jobs": {"jobs": list(jobs)}}
 
-    def __call__(self, url: str, params: dict | None = None) -> object:
+    def __call__(self, url: str, params: dict | None = None, body: dict | None = None) -> object:
         self.calls.append(url)
         answer = self.answers.get(url)
+        if callable(answer):
+            answer = answer(params or body or {})
         if isinstance(answer, Exception):
             raise answer
         if answer is None:

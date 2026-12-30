@@ -15,7 +15,7 @@ from cryptography.fernet import Fernet
 ADMIN_URL = os.environ.get(
     "TEST_ADMIN_DATABASE_URL", "postgresql://jobpilot:jobpilot@localhost:5432/postgres"
 )
-TEST_DB = "jobpilot_test"
+TEST_DB = os.environ.get("TEST_DATABASE", "jobpilot_test")
 _tmp = tempfile.mkdtemp(prefix="jobpilot-test-")
 os.environ.update(
     ENVIRONMENT="test",
@@ -109,7 +109,12 @@ def client(new_user):
 @pytest.fixture
 def ats(monkeypatch):
     fake = FakeAts()
-    monkeypatch.setattr("app.connectors.platforms.get_json", fake)
+    for module in (
+        "connectors.platforms", "connectors.enterprise", "services.discovery.resolve"
+    ):  # fmt: skip
+        monkeypatch.setattr(f"app.{module}.get_json", fake)
+    monkeypatch.setattr("app.connectors.http._get_once", fake.page)
+    monkeypatch.setattr("app.browser.render.Renderer.render", fake.render)
     return fake
 
 
@@ -119,4 +124,5 @@ def _no_network(monkeypatch):
         raise AssertionError("Tests must not use the network")
 
     monkeypatch.setattr("httpx.stream", refuse)
+    monkeypatch.setattr("app.connectors.http._robots", {})
     monkeypatch.setattr("app.connectors.http._transport", httpx.MockTransport(refuse))
