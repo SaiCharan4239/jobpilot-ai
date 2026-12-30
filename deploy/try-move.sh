@@ -16,7 +16,7 @@ echo "$me jobpilot.internal" | sudo tee -a /etc/hosts > /dev/null
 echo "127.0.0.1 smtp.gmail.com" | sudo tee -a /etc/hosts > /dev/null
 mkdir -p ~/.ssh && ssh-keygen -q -t ed25519 -N '' -f ~/try-key && cat ~/try-key.pub >> ~/.ssh/authorized_keys
 chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys; chmod go-w ~; chmod 644 ~/try-key
-sudo systemctl start ssh; ssh-keyscan -q "$me" >> ~/.ssh/known_hosts
+sudo systemctl start ssh; ssh-keyscan "$me" 2> /dev/null >> ~/.ssh/known_hosts
 
 # Oracle's Ubuntu lets nothing in but ssh. Published ports of Docker have to work all the same.
 sudo iptables -A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT
