@@ -5,7 +5,9 @@ matching, visa research, tailored resumes, form filling with your approval, and 
 
 **Status: Phases 1 to 5 of 9 are built.** You can create an account, upload resumes, maintain a
 versioned profile and job preferences, follow companies, and search their open jobs. Job boards on
-Greenhouse, Lever, Ashby and SmartRecruiters are read on your schedule, and when you ask for it. A daily
+Greenhouse, Lever, Ashby, SmartRecruiters, Workday, Oracle and iCIMS, Google's job site and most other
+company websites are read on your schedule, and when you ask for it. Sites that do not allow
+automated reading are left alone, and the app says so. A daily
 email sums up what is new, and strong matches can be sent at once. Each job gets a match score
 with an explanation, a separate answer to whether you may apply, and evidence about visa sponsorship.
 For each job you choose between your resume as it is and a version tailored to the job, which is used only
@@ -49,6 +51,7 @@ which may need a database administrator.
 cd backend
 cp ../.env.example .env    # set ENCRYPTION_KEYS, and EMAIL_PROVIDER=file to write emails to var/outbox
 uv sync
+uv run playwright install chromium    # for websites that show their jobs only in a browser
 uv run alembic upgrade head
 uv run uvicorn app.main:app --reload --no-proxy-headers
 
@@ -73,7 +76,8 @@ cd frontend && npm run typecheck && npm run lint && npm run test:e2e
 ```
 
 Backend tests create and drop the database `jobpilot_test`; browser tests use `jobpilot_e2e`. The
-database user needs `CREATEDB`. Browser tests need Chromium (`npx playwright install chromium`).
+database user needs `CREATEDB`. Browser tests need Chromium (`npx playwright install chromium`). The one
+backend test with a real browser runs when `BROWSER_PATH` names a Chromium.
 Tests use a fictional resume and invented jobs, and never call the Claude API, a real job platform or a register.
 
 ## API

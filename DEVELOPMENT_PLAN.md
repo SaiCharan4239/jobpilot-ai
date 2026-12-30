@@ -36,7 +36,9 @@ Known limitations:
 - [x] Connector interface, with Greenhouse, Lever (also EU), Ashby and SmartRecruiters
 - [x] Job extraction, normalization, duplicate detection, closing and reopening, change history
 - [x] Search run on request, job list with filters, comparison with job preferences, job details
-- [ ] Workday, iCIMS, Oracle Recruiting, SAP SuccessFactors, where public access is permitted.
+- [x] Any careers page (added 2026-12-30): connectors for Workday, Oracle Recruiting, iCIMS and Google, and a
+      general reader for company websites (links, following pages, site maps, schema.org data, and a real
+      browser for pages made by scripts). SAP SuccessFactors sites go through the general reader.
       They are recognised, and the user is told that they are not supported yet.
 
 Checked against real boards on 2026-12-28: Ashby, Greenhouse and Lever (through the whole app), and
@@ -49,6 +51,16 @@ Known limitations:
   finds "Product Marketing Manager". Target cities and industries are not used yet.
 - Requirements, years and education are read by rules, mostly for English postings, and can be missing.
 - Greenhouse salaries and employment types are not in its job list, so they are not shown.
+- Any careers page was checked live on 2026-12-30 with Bolt, Google, NVIDIA (Workday), JPMorgan Chase (Oracle)
+  and SAP. iCIMS could not be reached from the build environment and is tested with invented pages only.
+- A website without a public interface gives what its pages show. Salary, contract type and date are
+  often missing, and a redesign can stop the reading until the reader is adapted.
+- A run reads up to 150 new postings of such a site, first those that fit its followers' roles and
+  countries. Later runs read the rest.
+- Google asks not to have its result pages paged through, so each role and country gives its newest 20 jobs.
+- Workday lists its newest 2,000 jobs. Older ones are found by searching for the followers' roles.
+- LinkedIn, Indeed and other portals are not read. Their terms do not allow it.
+- Company websites are looked up by name in Wikidata, so small companies often need an address.
 - SmartRecruiters needs one request per description. A run reads up to 200 new ones, and later runs the rest.
   A description that was read once is not read again when it changes.
 - Location names are matched to countries by rules. Unclear ones stay "not clear" and are not filtered out.

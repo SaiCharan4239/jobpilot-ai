@@ -131,6 +131,17 @@ hosts, connects to the address it checked, checks every redirect again, honours 
 size and time. Behind an outbound proxy, the proxy resolves names and has to block internal ones.
 Descriptions become plain text before storage, and the frontend never renders HTML from a job page.
 
+**Websites without an interface are read like a visitor would** (`connectors/sites.py`, `postings.py`).
+Links that share one address pattern and an identifier are postings. More come from following pages and
+the site map. A posting is read from its schema.org data if there is any, else from the main text of the
+page or from data embedded in it. Only pages that show nothing this way are opened in a browser
+(`app/browser/`). The browser reaches the internet only through a small proxy that refuses private
+addresses. robots.txt is respected, a site that answers with a refusal is not tried in another way, and
+the browser does not pretend to be a person's.
+
+**A board may be read in part** (`Board.partial`). A job missing from a partial reading stays open until a
+direct look shows that it is gone. Known postings (`Board.unchanged`) are not downloaded again.
+
 **To add a platform,** write a class with the members of `Connector` in `app/connectors/base.py` and
 list it in `app/connectors/__init__.py`.
 
@@ -243,6 +254,8 @@ Routes, all under `/api` (details in `docs/openapi.json`):
 | Resend | Email, delivery reports | `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | Built, not tried live |
 | Amazon SES, SendGrid | Email | `SES_REGION` and `AWS_*`; `SENDGRID_API_KEY` | Built, not tried live |
 | S3 or compatible | Files | `S3_*`, `AWS_*` | Built, optional |
-| Greenhouse, Lever, Ashby, SmartRecruiters job boards | Discovery | None, public APIs | Built |
+| Greenhouse, Lever, Ashby, SmartRecruiters, Workday, Oracle job boards | Discovery | None, public interfaces | Built |
+| Company websites, iCIMS, Google Careers | Discovery | None, public pages | Built |
+| Wikidata | A company's website from its name | None | Built |
 | Embedding model | Semantic matching | None; all-MiniLM-L6-v2, downloaded once | Built |
 | Government sponsor registers | Visa evidence | None; gov.uk and ind.nl | Built |

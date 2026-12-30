@@ -16,7 +16,8 @@ RUN useradd --uid 1000 app && mkdir -p /data && chown app /data
 # The worker also opens websites that show their jobs only in a browser.
 FROM base AS worker
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
-RUN playwright install --with-deps --only-shell chromium && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+  && playwright install --with-deps --only-shell chromium && rm -rf /var/lib/apt/lists/*
 USER app
 CMD ["celery", "-A", "app.worker.main", "worker", "--pool", "threads", "--concurrency", "6"]
 
