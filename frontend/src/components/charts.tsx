@@ -13,7 +13,7 @@ const shorten = (text: string, most: number) => (text.length > most ? `${text.sl
 function NameTick({ x, y, payload }: { x?: number | string; y?: number | string; payload?: { value: string } }) {
   return (
     <text x={x} y={y} dy="0.35em" textAnchor="end" fill={tick.fill} fontSize={tick.fontSize}>
-      {shorten(payload?.value ?? "", 20)}
+      {shorten(payload?.value ?? "", 17)}
     </text>
   );
 }
