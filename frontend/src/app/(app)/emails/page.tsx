@@ -123,6 +123,7 @@ export default function EmailsPage() {
             <legend className="text-sm font-semibold">Also include</legend>
             {check("include_sponsorship", "How many jobs offer visa sponsorship")}
             {check("include_resumes", "Resumes that wait for my choice or approval")}
+            {check("include_applications", "Applications that were sent, and those that wait for me")}
             {check("include_profile", "Details missing from my profile")}
           </fieldset>
         </div>
@@ -132,6 +133,7 @@ export default function EmailsPage() {
         {check("alert_matches", "New strong matches")}
         {check("alert_sponsorship", "New jobs that state visa sponsorship, where I need it")}
         {check("alert_resumes", "A resume waits for my approval")}
+        {check("alert_applications", "An application needs me")}
       </Section>
 
       <Section title="Time zone">

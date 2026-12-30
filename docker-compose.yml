@@ -65,7 +65,7 @@ services:
     build:
       context: ./backend
       target: worker
-    command: celery -A app.worker.main worker --pool threads --concurrency 6
+    command: celery -A app.worker.main worker --pool threads --concurrency 8
     # Lets the browser keep websites in its own sandbox. Everything else stays as Docker's default.
     security_opt:
       - seccomp:./backend/browser-seccomp.json

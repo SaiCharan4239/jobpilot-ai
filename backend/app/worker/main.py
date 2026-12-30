@@ -1,6 +1,6 @@
 """The background service.
 
-Worker:    celery -A app.worker.main worker --pool threads --concurrency 6
+Worker:    celery -A app.worker.main worker --pool threads --concurrency 8
 Scheduler: celery -A app.worker.main beat
 
 The scheduler only says "look now" once a minute. What is due is stored in the database, so

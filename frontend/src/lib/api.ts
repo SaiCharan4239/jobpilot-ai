@@ -51,6 +51,14 @@ export type EmailOverview = Schemas["EmailOverview"];
 export type EmailSettings = Schemas["EmailSettings"];
 export type Delivery = Schemas["DeliveryOut"];
 
+export type Application = Schemas["ApplicationSummary"];
+export type ApplicationDetail = Schemas["ApplicationOut"];
+export type ApplicationQuestion = Schemas["QuestionOut"];
+export type ApplySettings = Schemas["ApplySettingsOut"];
+export type AnswerBank = Schemas["AnswerBank"];
+export type SavedAnswer = Schemas["SavedAnswerOut"];
+export type LiveEvent = Partial<components["schemas"]["LiveEvent"]> & Pick<components["schemas"]["LiveEvent"], "kind">;
+
 export type FieldErrors = Record<string, string>;
 
 export class ApiError extends Error {

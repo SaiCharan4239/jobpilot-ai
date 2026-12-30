@@ -30,7 +30,7 @@ export default defineConfig({
       // With the real background service: a worker, and the scheduler that wakes it every minute.
       command: [
         "uv run python -m scripts.reset_e2e_db",
-        `(uv run celery -A app.worker.main worker --beat --pool threads --concurrency 6 -s ${join(dir, "beat")} & ` +
+        `(uv run celery -A app.worker.main worker --beat --pool threads --concurrency 8 -s ${join(dir, "beat")} & ` +
           "uv run uvicorn app.main:app --port 8100 --no-proxy-headers)",
       ].join(" && "),
       cwd: "../backend",

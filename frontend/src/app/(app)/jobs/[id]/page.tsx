@@ -4,6 +4,7 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
+import { ApplyButton } from "@/components/apply";
 import { JobResumePanel, ShortlistButton } from "@/components/job-resume";
 import { MatchPanel } from "@/components/match";
 import { Button } from "@/components/ui/button";
@@ -33,12 +34,13 @@ export default function JobPage() {
       <PageHeader title={job.title} description={`${job.company}, ${placeText(job, 10)}`}>
         <ShortlistButton job={job} refresh={() => void mutate()} />
         {!job.closed_at && (
-          <Button asChild>
+          <Button asChild variant="outline">
             <a href={job.url} target="_blank" rel="noreferrer">
               View on {job.platform} <ExternalLink />
             </a>
           </Button>
         )}
+        <ApplyButton job={job} />
       </PageHeader>
       {job.closed_at && (
         <p className="mb-6 rounded-md bg-muted px-4 py-3">

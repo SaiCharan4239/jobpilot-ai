@@ -3,6 +3,27 @@
 import { createServer } from "node:http";
 
 const boards = new Map();
+const received = new Map();
+
+// Practice application forms. Nobody receives these applications.
+const form = (extra, check = "") => `<!doctype html><html lang="en"><title>Glass Engineer</title>
+<h1>Glass Engineer</h1><form onsubmit="event.preventDefault(); ${check || "send()"}">
+<p><label>Full name * <input name="name" required></label></p>
+<p><label>Email * <input name="email" type="email" required></label></p>
+<p><label>Resume * <input name="resume" type="file" accept=".pdf" required></label></p>${extra}
+<button>Submit application</button></form>
+<iframe id="check" hidden title="recaptcha challenge" srcdoc="<button style='width:380px;height:380px' onclick='parent.send()'>I am a person</button>"
+ style="position:fixed;left:100px;top:100px;width:400px;height:400px;background:white"></iframe>
+<script>async function send() {
+  const data = {};
+  for (const [k, v] of new FormData(document.forms[0])) data[k] = v instanceof File ? v.name : v;
+  await fetch(location.pathname, { method: "POST", body: JSON.stringify(data) });
+  document.body.innerHTML = "<h1>Thank you for applying!</h1><p>Your reference number is GE-4711.</p>";
+}</script>`;
+const forms = {
+  questions: form('<p><label>What is your notice period? * <input name="notice" required></label></p>'),
+  check: form("", "document.getElementById('check').hidden = false"),
+};
 
 createServer(async (request, response) => {
   const { pathname } = new URL(request.url, "http://localhost");
@@ -12,6 +33,17 @@ createServer(async (request, response) => {
     response.end(JSON.stringify(body));
   };
   if (pathname === "/health") return send(200, {});
+  if (pathname.startsWith("/form/") && forms[pathname.split("/")[2]]) {
+    if (request.method === "POST") {
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      received.set(token, [...(received.get(token) ?? []), JSON.parse(body)]);
+      return send(200, {});
+    }
+    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    return response.end(forms[pathname.split("/")[2]]);
+  }
+  if (pathname.startsWith("/received/")) return send(200, received.get(token) ?? []);
   if (request.method === "PUT") {
     let body = "";
     for await (const chunk of request) body += chunk;
@@ -30,4 +62,4 @@ createServer(async (request, response) => {
   }
   if (pathname.endsWith("/postings")) return send(200, { totalFound: 0, content: [] });
   send(404, {});
-}).listen(8200, "localhost");
+}).listen(8200, "127.0.0.1");

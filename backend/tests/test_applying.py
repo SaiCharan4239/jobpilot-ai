@@ -1,0 +1,540 @@
+"""Applications: the agent answers, checks, sends once, and says only what the website confirmed."""
+
+import io
+import json
+import re
+import threading
+import time
+import zipfile
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import select, update
+
+from app.ai import claude
+from app.core.config import get_settings
+from app.core.db import SessionLocal
+from app.models import (
+    Application,
+    ApplicationAttempt,
+    Company,
+    CompanySource,
+    Job,
+    JobMatch,
+    ShortlistedJob,
+    User,
+    UserCompany,
+)
+from app.schemas.applying import Answer, FormField
+from app.services.applying import automatic, drafts, service
+from app.services.applying.decide import page_shows
+from app.services.applying.questions import classify
+from app.services.discovery.describe import title_key
+from app.worker import tasks
+from tests.forms import PracticeSite
+from tests.samples import pdf
+
+needs_browser = pytest.mark.skipif(
+    not get_settings().browser_path, reason="BROWSER_PATH is not set"
+)
+CV = pdf()
+PROFILE = {
+    "personal": {
+        "full_name": "Ana Kovac",
+        "phone": "+49 151 2345 6789",
+        "location": "Berlin, Germany",
+    },
+    "work_authorization": {
+        "country_of_residence": "DE",
+        "authorized_countries": ["DE"],
+        "requires_sponsorship": "no",
+    },
+    "experience": [
+        {
+            "company": "Northwind Pay",
+            "title": "Backend Engineer",
+            "start_date": "2021-03",
+            "is_current": True,
+            "highlights": ["Cut settlement latency by moving batch jobs to Kafka"],
+        }
+    ],
+    "preferences": {"target_roles": ["Backend Engineer"], "open_to_relocation": True},
+}
+
+
+@pytest.fixture
+def site():
+    practice = PracticeSite()
+    yield practice
+    practice.close()
+
+
+@pytest.fixture
+def ana(client):
+    """A user with a profile and a resume of their own."""
+    r = client.patch("/api/profile", json={"base_version": 1, **PROFILE})
+    assert r.status_code == 200, r.text
+    r = client.post("/api/resumes", files={"file": ("Ana CV.pdf", CV)})
+    assert r.status_code == 201, r.text
+    return client
+
+
+def settings(client, **changes) -> dict:
+    now = client.get("/api/apply-settings").json()
+    now.pop("sent_today"), now.pop("worker_running")
+    r = client.put("/api/apply-settings", json=now | changes)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def add_job(
+    url: str = "http://127.0.0.1:1/none",
+    email: str = "ana@example.com",
+    title: str = "Senior Backend Engineer",
+    company: str = "Northwind Pay",
+    score: int | None = 90,
+    **changes,
+) -> str:
+    """A job that the user follows, with its match."""
+    with SessionLocal() as db:
+        user_id = db.scalars(select(User.id).where(User.email == email)).one()
+        found = db.scalar(select(Company).where(Company.name == company))
+        if found is None:
+            found = Company(name=company)
+            db.add(found)
+            db.flush()
+        if not db.scalar(
+            select(UserCompany.id).where(
+                UserCompany.user_id == user_id, UserCompany.company_id == found.id
+            )
+        ):
+            db.add(UserCompany(user_id=user_id, company_id=found.id, name=company))
+        source = db.scalar(select(CompanySource).where(CompanySource.company_id == found.id))
+        if source is None:
+            source = CompanySource(company_id=found.id, ats="site", token=company)
+            db.add(source)
+            db.flush()
+        match = {
+            key: changes.pop(key, value)
+            for key, value in (("eligibility", "eligible"), ("sponsorship", "unverified"))
+        }
+        values = {
+            "external_id": url + title,
+            "dedupe_key": (url + title)[-64:],
+            "title": title,
+            "title_key": title_key(title),
+            "url": url,
+            "apply_url": url,
+            "locations": ["Berlin"],
+            "countries": ["DE"],
+            "description": "Build payments with Python and Kafka.",
+        } | changes
+        job = Job(source_id=source.id, company_id=found.id, **values)
+        db.add(job)
+        db.flush()
+        db.add(
+            JobMatch(
+                user_id=user_id, job_id=job.id, profile_version_no=2, score=score, details={},
+                **match,
+            )
+        )  # fmt: skip
+        db.commit()
+        return str(job.id)
+
+
+def apply(client, job_id: str) -> dict:
+    """Ask for an application. In tests the agent works before the answer is back."""
+    r = client.post(f"/api/jobs/{job_id}/application")
+    assert r.status_code == 202, r.text
+    return client.get(f"/api/applications/{r.json()['id']}").json()
+
+
+@needs_browser
+def test_the_agent_applies_without_asking(ana, site):
+    settings(ana, tailor=False)
+    app = apply(ana, add_job(f"{site.url}/simple"))
+    assert app["status"] == "submitted", app["message"]
+    assert app["confirmed_by"] == "website"
+    assert app["confirmation"]["reference"] == "NW-20417"
+    assert "Thank you for applying" in app["confirmation"]["text"]
+    assert [name for name, _ in site.sent] == ["simple"]
+    data = site.sent[0][1]
+    assert (data["name"], data["email"]) == ("Ana Kovac", "ana@example.com")
+    assert data["resume"]["name"] == "Ana CV.pdf" and data["resume"]["size"] == len(CV)
+    assert all(c["ok"] for c in app["checks"]) and len(app["checks"]) >= 6
+    base = f"/api/applications/{app['id']}"
+    assert ana.get(f"{base}/resume").content == CV
+    for name in ("filled", "confirmation"):
+        assert ana.get(f"{base}/picture/{name}").content.startswith(b"\xff\xd8")
+    # Asking again does not send it again.
+    assert apply(ana, app["job_id"])["status"] == "submitted"
+    assert ana.post(f"{base}/retry").status_code == 409
+    assert ana.post(f"{base}/cancel").status_code == 409
+    assert len(site.sent) == 1
+    # The user is told, and the export has everything.
+    titles = [n["title"] for n in ana.get("/api/notifications").json()["items"]]
+    assert "Application sent: Senior Backend Engineer at Northwind Pay" in titles
+    with zipfile.ZipFile(io.BytesIO(ana.get("/api/account/export").content)) as z:
+        saved = json.loads(z.read("data.json"))["applications"][0]
+        assert saved["status"] == "submitted" and len(saved["files"]) == 3
+        assert z.read(f"applications/{app['id']}/Ana CV.pdf") == CV
+
+
+@needs_browser
+def test_a_tailored_resume_is_made_and_sent(ana, site):
+    app = apply(ana, add_job(f"{site.url}/behind-a-button"))
+    assert app["status"] == "submitted", app["message"]
+    assert app["resume"]["tailored"]
+    assert site.sent[0][1]["resume"]["name"] == "Ana Kovac Resume.pdf"
+    with SessionLocal() as db:
+        row = db.scalars(select(ShortlistedJob)).one()
+        assert row.status == "approved" and str(row.job_id) == app["job_id"]
+    # Nobody is asked to approve it.
+    unread = ana.get("/api/notifications", params={"unread_only": True}).json()["items"]
+    assert not [n for n in unread if "approval" in n["title"]]
+
+
+@needs_browser
+def test_it_asks_only_for_what_is_missing_and_goes_on(ana, site):
+    settings(ana, tailor=False)
+    app = apply(ana, add_job(f"{site.url}/questions"))
+    assert app["status"] == "needs_info"
+    asked = {q["field"]["label"]: q for q in app["questions"] if q["open"]}
+    assert set(asked) == {
+        "What is your notice period?",
+        "Why do you want to work here?",
+        "I have read the privacy notice",
+    }
+    known = {q["field"]["label"]: q["value"] for q in app["questions"]}
+    assert known["Are you legally authorized to work in Germany?"] == "Yes"
+    assert known["Gender"] == "Prefer not to say"
+    assert not known["Keep my data for future opportunities"]
+    assert site.sent == []
+
+    base = f"/api/applications/{app['id']}/answers"
+    key = {label: q["field"]["key"] for label, q in asked.items()}
+    notice = {"key": key["What is your notice period?"], "value": "Two months", "save": True}
+    r = ana.put(base, json={"answers": [notice]})
+    assert r.json()["status"] == "needs_info" and r.json()["open_questions"] == 2
+    rest = [
+        {"key": key["Why do you want to work here?"], "value": "I like payments."},
+        {"key": key["I have read the privacy notice"], "value": True},
+    ]
+    assert ana.put(base, json={"answers": rest}).status_code == 200
+    app = ana.get(f"/api/applications/{app['id']}").json()
+    assert app["status"] == "submitted", app["message"]
+    data = site.sent[0][1]
+    assert data["notice"] == "Two months" and data["why"] == "I like payments."
+    assert data["auth"] == "1" and data["privacy"] == "on" and "pool" not in data
+    assert data["heard"] == ""  # optional and unknown stays empty
+
+    # The next form with the same question does not ask again.
+    settings(ana, accept_statements=True)
+    other = add_job(f"{site.url}/questions", company="Fabrikam")
+    app = apply(ana, other)
+    assert [q["field"]["label"] for q in app["questions"] if q["open"]] == [
+        "Why do you want to work here?"
+    ]
+    with SessionLocal() as db:
+        assert "Two months" not in str(
+            db.connection().exec_driver_sql("SELECT value FROM application_answers").all()
+        )
+
+
+@needs_browser
+def test_several_pages_custom_lists_and_questions_that_appear(ana, site):
+    settings(ana, tailor=False)
+    app = apply(ana, add_job(f"{site.url}/pages"))
+    assert app["status"] == "submitted", [q for q in app["questions"] if q["open"]]
+    data = site.sent[0][1]
+    assert data["country"] == "Germany" and data["move"] == "Yes"
+    assert "Berlin" in data["city"]
+
+
+@needs_browser
+@pytest.mark.parametrize(
+    ("form", "status", "said", "sent"),
+    [
+        ("spam", "by_hand", "flagged as possible spam", 1),
+        ("bad-phone", "needs_info", "valid phone number", 0),
+        ("account", "by_hand", "create an account", 0),
+        ("other-job", "by_hand", "does not mention", 0),
+        ("diploma", "by_hand", "Copy of your diploma", 0),
+        ("gone", "by_hand", "no longer exists", 0),
+    ],
+)
+def test_nothing_is_claimed_that_the_website_did_not_say(ana, site, form, status, said, sent):
+    settings(ana, tailor=False)
+    app = apply(ana, add_job(f"{site.url}/{form}"))
+    assert app["status"] == status, app["message"]
+    assert said in app["message"]
+    assert app["submitted_at"] is None and app["confirmation"] is None
+    assert len(site.sent) == sent
+    if status == "by_hand":
+        assert ["Email", "ana@example.com"] in app["details"]
+
+
+@needs_browser
+def test_an_unclear_result_is_never_sent_twice(ana, site, monkeypatch):
+    monkeypatch.setattr("app.services.applying.agent.ANSWER_SECONDS", 3)
+    settings(ana, tailor=False)
+    app = apply(ana, add_job(f"{site.url}/silent"))
+    assert app["status"] == "unclear" and len(site.sent) == 1
+    base = f"/api/applications/{app['id']}"
+    assert ana.post(f"{base}/retry").status_code == 409
+    assert apply(ana, app["job_id"])["status"] == "unclear"
+    assert len(site.sent) == 1
+    r = ana.post(f"{base}/outcome", json={"sent": True}).json()
+    assert r["status"] == "submitted" and r["confirmed_by"] == "user"
+
+
+@needs_browser
+def test_the_user_solves_a_check_and_the_agent_goes_on(ana, site, outbox):
+    settings(ana, tailor=False)
+    job_id = add_job(f"{site.url}/challenge")
+    result: dict = {}
+    thread = threading.Thread(target=lambda: result.update(apply(ana, job_id)))
+    thread.start()
+    app = {}
+    for _ in range(150):
+        time.sleep(0.2)
+        app = ana.get(f"/api/jobs/{job_id}/application").json() or {}
+        if app.get("status") not in (None, "queued", "running"):
+            break
+    assert app["status"] == "needs_you", app
+    assert site.sent == []
+    base = f"/api/applications/{app['id']}"
+    tasks.queue.queue_application_alerts(datetime.now(UTC))
+    tasks._send_due()
+    assert "wants to see a person" in outbox("ana@example.com")[-1]["Subject"]
+    picture = b""
+    for _ in range(40):
+        r = ana.get(f"{base}/live")
+        if r.status_code == 200:
+            picture = r.content
+            break
+        time.sleep(0.2)
+    assert picture.startswith(b"\xff\xd8")
+    click = {"events": [{"kind": "click", "x": 300 / 1100, "y": 300 / 900}]}
+    assert ana.post(f"{base}/live", json=click).status_code == 204
+    thread.join(60)
+    assert result["status"] == "submitted", result
+    assert len(site.sent) == 1
+    assert ana.get(f"{base}/live").status_code == 409
+
+
+@needs_browser
+def test_nobody_solves_the_check(ana, site, monkeypatch):
+    monkeypatch.setattr(get_settings(), "browser_wait_minutes", 0)
+    settings(ana, tailor=False)
+    app = apply(ana, add_job(f"{site.url}/challenge"))
+    assert app["status"] == "unclear" and site.sent == []
+
+
+def test_what_stops_an_application_before_it_starts(ana, monkeypatch):
+    monkeypatch.setattr(service, "claim", lambda: None)
+    closed = add_job(closed_at=datetime.now(UTC))
+    r = ana.post(f"/api/jobs/{closed}/application")
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "job_closed"
+
+
+def test_the_same_job_under_two_postings(ana):
+    first, second = add_job("http://127.0.0.1:1/a"), add_job("http://127.0.0.1:1/b")
+    one = apply(ana, first)
+    assert one["status"] == "by_hand"  # nothing answers there
+    ana.post(f"/api/applications/{one['id']}/outcome", json={"sent": True})
+    two = apply(ana, second)
+    assert two["status"] == "failed" and "already applied" in two["message"]
+
+
+def queue_only(monkeypatch) -> None:
+    """The agent does not start, as if the background service was busy."""
+    monkeypatch.setattr(tasks.apply_waiting, "run", lambda: None)
+    monkeypatch.setattr("app.services.applying.service.MOST_RUNNING", 0)
+
+
+def statuses() -> dict[str, int]:
+    with SessionLocal() as db:
+        found = db.scalars(select(Application.status)).all()
+    return {s: found.count(s) for s in found}
+
+
+def test_cancel_and_lost_workers(ana, monkeypatch):
+    queue_only(monkeypatch)
+    app = apply(ana, add_job())
+    assert app["status"] == "queued"
+    base = f"/api/applications/{app['id']}"
+    assert ana.post(f"{base}/cancel").json()["status"] == "cancelled"
+    assert ana.post(f"{base}/retry").json()["status"] == "queued"
+
+    monkeypatch.setattr("app.services.applying.service.MOST_RUNNING", 1)
+    now = datetime.now(UTC)
+    app_id = service.claim(now)
+    assert str(app_id) == app["id"] and service.claim(now) is None
+    # The worker dies before it pressed the button: start again.
+    assert service.claim(now + timedelta(minutes=10)) == app_id
+    # It dies after that: never send again.
+    with SessionLocal() as db:
+        user_id = db.scalars(select(Application.user_id)).one()
+        db.add(ApplicationAttempt(user_id=user_id, application_id=app_id, sent_at=now))
+        db.commit()
+    assert ana.post(f"{base}/cancel").json()["detail"]["code"] == "being_sent"
+    assert service.claim(now + timedelta(minutes=30)) is None
+    assert ana.get(base).json()["status"] == "unclear"
+
+
+def test_automatic_applying_keeps_to_its_limits(ana, monkeypatch):
+    queue_only(monkeypatch)
+    for i in range(4):
+        add_job(f"http://127.0.0.1:1/{i}", title=f"Backend Engineer {'ABCD'[i]}", score=95 - i)
+    add_job("http://127.0.0.1:1/low", company="Low", score=70)
+    add_job("http://127.0.0.1:1/no", company="No", eligibility="not_eligible")
+    add_job("http://127.0.0.1:1/visa", company="Visa", eligibility="needs_sponsorship")
+    add_job("http://127.0.0.1:1/likely", company="Likely", score=81,
+            eligibility="needs_sponsorship", sponsorship="likely")  # fmt: skip
+    add_job("http://127.0.0.1:1/chef", company="Bakery", title="Pastry Chef")
+    with SessionLocal() as db:
+        user_id = db.scalars(select(User.id)).one()
+    assert automatic.apply_for(user_id) == 0 and statuses() == {}  # off until switched on
+
+    out = settings(ana, automatic=True, min_score=80, daily_limit=2)
+    assert statuses() == {"queued": 2} and out["automatic"]
+    names = {a["title"] for a in ana.get("/api/applications").json()}
+    assert names == {"Backend Engineer A", "Backend Engineer B"}
+    assert automatic.apply_for(user_id) == 0  # the day is full
+
+    settings(ana, daily_limit=20)
+    # One more of the same company, as three is the most, and the likely sponsor.
+    assert automatic.apply_for(user_id) == 2
+    settings(ana, automatic=False)
+    assert statuses() == {"cancelled": 4}
+    assert automatic.apply_for(user_id) == 0
+
+
+def test_automatic_applying_needs_roles_and_a_resume(client, ana):
+    version = ana.get("/api/profile").json()["version_no"]
+    ana.patch("/api/profile", json={"base_version": version, "preferences": {"target_roles": []}})
+    now = ana.get("/api/apply-settings").json()
+    now.pop("sent_today"), now.pop("worker_running")
+    r = ana.put("/api/apply-settings", json=now | {"automatic": True})
+    assert r.json()["detail"]["code"] == "no_roles"
+
+
+def test_answer_bank(client):
+    add = lambda q, v, c=(): client.post(  # noqa: E731
+        "/api/answers", json={"question": q, "value": v, "countries": list(c)}
+    )
+    r = add("What is your notice period?", "Two months")
+    assert r.status_code == 201 and r.json()["topic"] == "notice_period"
+    assert add("What is your gender?", "x").json()["detail"]["code"] == "personal"
+    assert add("What is your passport number?", "x").json()["detail"]["code"] == "secret"
+    assert add("Email", "x@example.com").json()["detail"]["code"] == "in_profile"
+    salary = "What are your salary expectations?"
+    assert add(salary, "80000 EUR").json()["detail"]["code"] == "country_needed"
+    assert add(salary, "80000 EUR", ["DE"]).status_code == 201
+    # The same question in other words is the same answer.
+    assert add("Notice period", "One month").json()["id"] == r.json()["id"]
+    bank = client.get("/api/answers").json()
+    assert len(bank["saved"]) == 2 and "What is your notice period?" not in bank["suggested"]
+    url = f"/api/answers/{r.json()['id']}"
+    body = {"question": "Notice period", "value": "None", "countries": []}
+    assert client.put(url, json=body).json()["value"] == "None"
+    assert client.delete(url).status_code == 204 and client.delete(url).status_code == 404
+
+
+def test_applications_are_isolated(new_user, ana, monkeypatch):
+    queue_only(monkeypatch)
+    ben = new_user("ben@example.com")
+    job_id = add_job()
+    app = apply(ana, job_id)
+    answer = ana.post("/api/answers", json={"question": "Notice period", "value": "x"}).json()
+    base = f"/api/applications/{app['id']}"
+    attempts = [
+        ben.get(base),
+        ben.post(f"{base}/retry"),
+        ben.post(f"{base}/cancel"),
+        ben.post(f"{base}/outcome", json={"sent": True}),
+        ben.put(f"{base}/answers", json={"answers": [{"key": "a", "value": "x"}]}),
+        ben.get(f"{base}/live"),
+        ben.post(f"{base}/live", json={"events": [{"kind": "text", "text": "x"}]}),
+        ben.get(f"{base}/picture/filled"),
+        ben.get(f"{base}/resume"),
+        ben.post(f"/api/jobs/{job_id}/application"),
+        ben.delete(f"/api/answers/{answer['id']}"),
+        ben.put(f"/api/answers/{answer['id']}", json={"question": "Notice", "value": "y"}),
+    ]
+    assert [r.status_code for r in attempts] == [404] * len(attempts)
+    assert ben.get("/api/applications").json() == []
+    assert ben.get(f"/api/jobs/{job_id}/application").json() is None
+    assert ben.get("/api/answers").json()["saved"] == []
+    assert ana.get(base).json()["status"] == "queued"
+
+
+def test_emails_about_applications(ana, outbox):
+    app = apply(ana, add_job())
+    assert app["status"] == "by_hand"
+    before = len(outbox("ana@example.com"))
+    tasks.tick()
+    assert len(outbox("ana@example.com")) == before  # collected for five minutes first
+    with SessionLocal() as db:
+        db.execute(update(Application).values(updated_at=datetime.now(UTC) - timedelta(minutes=6)))
+        db.commit()
+    tasks.tick()
+    tasks.tick()
+    mails = outbox("ana@example.com")[before:]
+    assert [m["Subject"] for m in mails] == [
+        "Your application needs you: Senior Backend Engineer at Northwind Pay"
+    ]
+    assert f"/applications/{app['id']}" in mails[0].get_body(("plain",)).get_content()
+    assert ana.post("/api/email/send-now").status_code == 202
+    tasks._send_due()
+    digest = outbox("ana@example.com")[-1].get_body(("plain",)).get_content()
+    assert "APPLICATIONS WAITING FOR YOU" in digest
+    token = re.search(r"token=(\S+)", mails[0].get_body(("plain",)).get_content())[1]
+    assert (
+        ana.post("/api/email/unsubscribe", json={"token": token, "stop": "alerts"}).status_code
+        == 204
+    )
+    assert ana.get("/api/email").json()["settings"]["alert_applications"] is False
+
+
+def ask(label: str, kind: str = "textarea") -> FormField:
+    return classify(FormField(key=label[:10], label=label, kind=kind, required=True))
+
+
+def test_written_answers_are_checked_a_second_time(ana, monkeypatch):
+    from app.services.matching.service import load_person
+
+    with SessionLocal() as db:
+        person = load_person(db, db.scalars(select(User.id)).one())
+    job = Job(title="Backend Engineer", description="Kafka and Terraform", locations=["Berlin"])
+    questions = [ask("Describe your experience with Kafka"), ask("Describe a project you led")]
+    verdicts = {"0": True, "1": False}
+    texts = {"0": "I moved batch jobs to Kafka at Northwind Pay.", "1": "I led a big project."}
+
+    def structured(system, data, model):
+        if system is drafts.CHECK:
+            assert {a["id"] for a in data["answers"]} == {"0", "1"}
+            return model.model_validate(
+                {"verdicts": [{"id": i, "supported": v} for i, v in verdicts.items()]}
+            )
+        return model.model_validate(
+            {"replies": [{"id": i, "answer": t, "evidence": None} for i, t in texts.items()]}
+        )
+
+    monkeypatch.setattr(claude, "is_configured", lambda: True)
+    monkeypatch.setattr(claude, "structured", structured)
+
+    def run() -> list[Answer]:
+        out = drafts.prepare(questions, job, person, [])
+        return [out[q.key] for q in questions]
+
+    assert [a.check for a in run()] == [False, True]
+    # A skill that only the posting has is always shown to the user, whatever Claude says.
+    texts["0"] = "I know Kafka and Terraform."
+    assert [a.check for a in run()] == [True, True]
+
+
+def test_the_page_has_to_be_about_the_job():
+    assert page_shows("Senior Backend Engineer (m/f/d)", "Join us: Senior Backend Engineer, Berlin")
+    assert not page_shows("Senior Backend Engineer", "Pastry Chef in Berlin. Apply now.")

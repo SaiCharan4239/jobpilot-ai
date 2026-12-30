@@ -66,6 +66,8 @@ class EmailPreferences(IdMixin, TimestampMixin, Base):
     alert_matches: Mapped[bool] = mapped_column(Boolean, server_default="true")
     alert_sponsorship: Mapped[bool] = mapped_column(Boolean, server_default="true")
     alert_resumes: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    include_applications: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    alert_applications: Mapped[bool] = mapped_column(Boolean, server_default="true")
     # Set when the address rejects mail. Nothing more is sent until the user turns it on again.
     undeliverable_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
