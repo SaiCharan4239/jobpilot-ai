@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, phase-9-production]
   pull_request:
   workflow_dispatch:
 
