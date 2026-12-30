@@ -117,6 +117,22 @@ def get_profile(db: Session, user_id: uuid.UUID) -> ProfileOut:
     return _output(db, profile, _read_preferences(row))
 
 
+def _words(name: str | None) -> set[str]:
+    return set((name or "").casefold().split())
+
+
+def _drop_old_split(before: Document, after: Document) -> None:
+    """First and last name of an earlier full name would be sent to companies unnoticed."""
+    old, new = before.get("personal", {}), after["personal"]
+    parts = (new["first_name"], new["last_name"])
+    if (old.get("first_name"), old.get("last_name")) != parts or old.get("full_name") == new[
+        "full_name"
+    ]:
+        return
+    if new["full_name"] and not (_words(parts[0]) | _words(parts[1])) <= _words(new["full_name"]):
+        new["first_name"] = new["last_name"] = None
+
+
 def _save(
     db: Session,
     user_id: uuid.UUID,
@@ -134,6 +150,7 @@ def _save(
         )
     before = profile.document
     after = ProfileDocument.model_validate({**before, **document_changes}).model_dump(mode="json")
+    _drop_old_split(before, after)
     changed = [key for key in after if after[key] != before.get(key)]
     current = _read_preferences(row)
     if preferences is not None and preferences != current:
@@ -161,6 +178,16 @@ def update_profile(db: Session, user_id: uuid.UUID, update: ProfileUpdate) -> Pr
         if value is not None
     }
     return _save(db, user_id, update.base_version, changes, update.preferences)
+
+
+def keep_name(db: Session, user_id: uuid.UUID, parts: dict[str, str]) -> tuple[int, int]:
+    """Remember how the name is split, as the user entered it on a form. Commits.
+
+    Returns the version before and after."""
+    profile, _ = _load(db, user_id)
+    before = profile.version_no
+    personal = dict(profile.document["personal"]) | parts
+    return before, _save(db, user_id, None, {"personal": personal}, None).version_no
 
 
 def list_versions(db: Session, user_id: uuid.UUID, limit: int) -> list[UserProfileVersion]:

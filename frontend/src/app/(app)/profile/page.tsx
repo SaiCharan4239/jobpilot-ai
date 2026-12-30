@@ -18,6 +18,8 @@ import { useProfileDraft } from "@/lib/use-profile";
 
 type TextKey =
   | "full_name"
+  | "first_name"
+  | "last_name"
   | "headline"
   | "phone"
   | "location"
@@ -25,8 +27,10 @@ type TextKey =
   | "github_url"
   | "portfolio_url";
 
-const PERSONAL: { key: TextKey; label: string; autoComplete?: string }[] = [
+const PERSONAL: { key: TextKey; label: string; autoComplete?: string; hint?: string }[] = [
   { key: "full_name", label: "Full name", autoComplete: "name" },
+  { key: "first_name", label: "First name", autoComplete: "given-name", hint: "As you write it on application forms" },
+  { key: "last_name", label: "Last name", autoComplete: "family-name", hint: "As you write it on application forms" },
   { key: "headline", label: "Current job title" },
   { key: "phone", label: "Phone number", autoComplete: "tel" },
   { key: "location", label: "Current location" },
@@ -70,8 +74,8 @@ export default function ProfilePage() {
 
       <Section title="Personal details">
         <div className="grid gap-4 sm:grid-cols-2">
-          {PERSONAL.map(({ key, label, autoComplete }) => (
-            <Field key={key} label={label} path={`personal.${key}`}>
+          {PERSONAL.map(({ key, label, autoComplete, hint }) => (
+            <Field key={key} label={label} path={`personal.${key}`} hint={hint}>
               {(p) => (
                 <Input {...p} autoComplete={autoComplete ?? "off"} maxLength={key.endsWith("url") ? 500 : 200} value={personal[key] ?? ""} onChange={(e) => setPersonal({ [key]: e.target.value })} />
               )}

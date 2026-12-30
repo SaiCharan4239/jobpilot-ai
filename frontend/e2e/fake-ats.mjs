@@ -22,6 +22,7 @@ const form = (extra, check = "") => `<!doctype html><html lang="en"><title>Glass
 }</script>`;
 const forms = {
   questions: form('<p><label>What is your notice period? * <input name="notice" required></label></p>'),
+  names: form('<p><label>First Name * <input name="first" required></label></p><p><label>Last Name * <input name="last" required></label></p><p><label>Are you happy to work from our office 3 days a week? * <input name="office" required></label></p>'),
   check: form("", "document.getElementById('check').hidden = false"),
 };
 

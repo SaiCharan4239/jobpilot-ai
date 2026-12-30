@@ -16,11 +16,12 @@ from sqlalchemy.orm import Session
 
 from app.models import SavedAnswer
 from app.schemas.applying import Answer, FormField, Value
-from app.schemas.profile import Preferences, ProfileDocument
+from app.schemas.profile import Personal, Preferences, ProfileDocument
 from app.services.applying.questions import (
     FROM_PROFILE,
     PER_COUNTRY,
     countries_in,
+    depends_on_job,
     normal,
     similarity,
 )
@@ -46,10 +47,25 @@ def country_name(code: str | None) -> str | None:
     return (getattr(found, "common_name", None) or found.name) if found else None
 
 
-def _names(full: str | None) -> tuple[str | None, str | None]:
+def _names(p: Personal) -> tuple[str | None, str | None]:
     """First and last name, only where the split is beyond doubt."""
-    parts = (full or "").split()
-    return (parts[0], parts[1]) if len(parts) == 2 else (None, None)
+    parts = (p.full_name or "").split()
+    first, last = parts if len(parts) == 2 else (None, None)
+    if p.first_name or p.last_name:  # one of them alone does not say which word is the other
+        return p.first_name, p.last_name
+    return first, last
+
+
+def _likely_name(topic: str, p: Personal) -> str | None:
+    """A guess for longer names, for the user to look at. After that it is in the profile."""
+    parts = (p.full_name or "").split()
+    known = (p.last_name if topic == "first_name" else p.first_name) or ""
+    rest = [w for w in parts if w.casefold() not in known.casefold().split()]
+    if known:
+        return " ".join(rest) or None
+    if len(parts) < 3:
+        return None
+    return " ".join(parts[:-1]) if topic == "first_name" else parts[-1]
 
 
 def key_of(topic: str | None, question: str, countries: list[str]) -> str:
@@ -149,7 +165,7 @@ def _work_permission(f: FormField, known: Known) -> Answer | None:
 
 def _from_profile(f: FormField, known: Known) -> tuple[Value, str] | None:
     p, prefs = known.profile.personal, known.preferences
-    first, last = _names(p.full_name)
+    first, last = _names(p)
     current = next((e for e in known.profile.experience if e.is_current), None)
     home = country_name(known.profile.work_authorization.country_of_residence)
     facts: dict[str, Value] = {
@@ -192,6 +208,9 @@ def _from_bank(f: FormField, known: Known) -> Answer | None:
             value = fits(f, _value(row)) if row else None
             if row and value is not None:
                 known.used.append(row)
+                if depends_on_job(f):
+                    note = "You saved this answer before. Check that it is right for this job."
+                    return Answer(value=value, source="bank", check=True, note=note)
                 return Answer(value=value, source="bank")
     # The same question in other words. It is only a suggestion, as one word can change a meaning.
     ranked = sorted(
@@ -224,13 +243,31 @@ def find(f: FormField, known: Known) -> Answer:
         fitted = fits(f, value)
         if fitted is not None:
             return Answer(value=fitted, source=source)  # type: ignore[arg-type]
+    if f.topic in ("first_name", "last_name"):
+        likely = fits(f, _likely_name(f.topic, known.profile.personal))
+        if likely is not None:
+            note = "Check how your name is split. You are asked only once."
+            return Answer(value=likely, source="profile", check=True, note=note)
     return _from_bank(f, known) or Answer()
 
 
 def can_save(f: FormField) -> bool:
+    """Whether the answer can be used for other jobs."""
     return (
-        not f.personal_choice and f.kind not in ("file", "checkbox") and f.topic not in FROM_PROFILE
+        not f.personal_choice
+        and f.kind not in ("file", "checkbox")
+        and f.topic not in FROM_PROFILE
+        and not depends_on_job(f)
     )
+
+
+def name_part(f: FormField, value: Value) -> dict[str, str]:
+    """What the answer says about first or last name, for the profile."""
+    if f.topic not in ("first_name", "last_name") or not isinstance(value, str):
+        return {}
+    if not value.strip() or len(value) > 200 or re.search(r"\bpreferred\b", f.label, re.I):
+        return {}
+    return {f.topic: value.strip()}
 
 
 def save(db: Session, user_id: uuid.UUID, f: FormField, value: Value, known: Known) -> None:

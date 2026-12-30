@@ -2915,6 +2915,10 @@ export interface components {
         Personal: {
             /** Full Name */
             full_name?: string | null;
+            /** First Name */
+            first_name?: string | null;
+            /** Last Name */
+            last_name?: string | null;
             /** Headline */
             headline?: string | null;
             /** Phone */

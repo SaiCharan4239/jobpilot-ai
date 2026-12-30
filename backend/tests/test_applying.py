@@ -5,6 +5,7 @@ import json
 import re
 import threading
 import time
+import uuid
 import zipfile
 from datetime import UTC, datetime, timedelta
 
@@ -21,14 +22,17 @@ from app.models import (
     CompanySource,
     Job,
     JobMatch,
+    SavedAnswer,
     ShortlistedJob,
     User,
     UserCompany,
 )
 from app.schemas.applying import Answer, FormField
+from app.schemas.profile import Preferences, ProfileDocument
 from app.services.applying import automatic, drafts, service
+from app.services.applying.answers import Known, can_save, find, key_of, scope_of
 from app.services.applying.decide import page_shows
-from app.services.applying.questions import classify
+from app.services.applying.questions import classify, depends_on_job
 from app.services.discovery.describe import title_key
 from app.worker import tasks
 from tests.forms import PracticeSite
@@ -260,6 +264,75 @@ def test_it_asks_only_for_what_is_missing_and_goes_on(ana, site):
         assert "Two months" not in str(
             db.connection().exec_driver_sql("SELECT value FROM application_answers").all()
         )
+
+
+@needs_browser
+def test_a_long_name_is_split_once_and_answers_stay_with_their_job(ana, site):
+    settings(ana, tailor=False)
+    personal = PROFILE["personal"] | {"full_name": "Ana Maria Kovac"}
+    body = {"base_version": 2, "personal": personal}
+    assert ana.patch("/api/profile", json=body).status_code == 200
+    app = apply(ana, add_job(f"{site.url}/names"))
+    other = apply(ana, add_job(f"{site.url}/names", company="Fabrikam"))
+    asked = {q["field"]["label"]: q for q in app["questions"] if q["open"]}
+    assert [q["value"] for q in asked.values()] == ["Ana Maria", "Kovac", None]
+    assert "split" in asked["First Name"]["note"]
+    assert not any(q["can_save"] for q in asked.values())
+    values = ("Ana", "Maria Kovac", "Yes")
+    answers = [
+        {"key": q["field"]["key"], "value": v, "save": True}
+        for q, v in zip(asked.values(), values, strict=True)
+    ]
+    r = ana.put(f"/api/applications/{app['id']}/answers", json={"answers": answers})
+    assert r.status_code == 200, r.text
+    data = site.sent[0][1]
+    assert (data["first"], data["last"], data["office"]) == ("Ana", "Maria Kovac", "Yes")
+    profile = ana.get("/api/profile").json()
+    assert profile["version_no"] == 4
+    assert profile["profile"]["personal"]["last_name"] == "Maria Kovac"
+    assert ana.get("/api/answers").json()["saved"] == []
+
+    # The application that was already waiting shows the names, and the next one does not ask.
+    waiting = ana.get(f"/api/applications/{other['id']}").json()["questions"]
+    assert [q["value"] for q in waiting if q["open"]] == ["Ana", "Maria Kovac", None]
+    third = apply(ana, add_job(f"{site.url}/names", company="Contoso"))
+    assert [q["field"]["label"][:14] for q in third["questions"] if q["open"]] == ["This is an off"]
+
+    # Pressing send is all that is left there.
+    again = [{"key": q["field"]["key"], "value": q["value"] or "No"} for q in waiting if q["open"]]
+    ana.put(f"/api/applications/{other['id']}/answers", json={"answers": again})
+    assert site.sent[-1][1]["office"] == "No" and len(site.sent) == 2
+
+    # Another full name does not keep the old split.
+    personal = profile["profile"]["personal"] | {"full_name": "Ana Novak"}
+    ana.patch("/api/profile", json={"base_version": 4, "personal": personal})
+    assert ana.get("/api/profile").json()["profile"]["personal"]["last_name"] is None
+
+
+@pytest.mark.parametrize(
+    ("question", "here_only"),
+    [
+        ("Are you happy to work from our Berlin office 3 days a week?", True),
+        ("This role is hybrid. Does that work for you?", True),
+        ("Are you comfortable with this requirement?", True),
+        ("Are you able to commute to Paddington?", True),
+        ("What is your notice period for this role?", False),
+        ("What are your salary expectations for this role?", False),
+        ("Do you have experience with Python?", False),
+    ],
+)
+def test_answers_about_one_job_are_not_sent_for_another(question, here_only):
+    f = classify(FormField(key="a", label=question, kind="text", required=True))
+    assert depends_on_job(f) is here_only and can_save(f) is not here_only
+    # Also one that was kept by an earlier version or typed into the answer bank.
+    known = Known("", ProfileDocument(), Preferences(), ["DE"])
+    where = scope_of(f, known)
+    known.saved = [
+        SavedAnswer(id=uuid.uuid4(), key=key_of(f.topic, question, where), topic=f.topic,
+                    question=question, countries=",".join(where), value={"value": "Yes"})
+    ]  # fmt: skip
+    found = find(f, known)
+    assert found.value == "Yes" and found.check is here_only
 
 
 @needs_browser

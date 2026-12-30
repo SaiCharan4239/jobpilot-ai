@@ -131,8 +131,11 @@ def answer(
     application_id: uuid.UUID, body: AnswersIn, user: CurrentUser, db: Db, tasks: BackgroundTasks
 ) -> ApplicationOut:
     """Answer open questions. Once none is left, the agent goes on and sends the application."""
-    if service.answer(db, user, application_id, body.answers):
+    ready, new_profile = service.answer(db, user, application_id, body.answers)
+    if ready:
         tasks.add_task(dispatch, work.apply_waiting, here=False)
+    if new_profile:  # scores belong to a version of the profile
+        tasks.add_task(dispatch, work.score_jobs, str(user.id))
     return service.read(db, user, application_id)
 
 

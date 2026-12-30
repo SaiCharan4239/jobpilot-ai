@@ -99,6 +99,19 @@ document.getElementById('b').hidden=false">Next</button></div>
         )
         + "<p id=s role=alert></p>"
     ),
+    "names": page(
+        form(
+            """
+<label for=a>First Name *</label><input id=a name=first required>
+<label for=b>Last Name *</label><input id=b name=last required>
+<label for=e>Email *</label><input id=e name=email type=email required>
+<label for=r>Resume/CV *</label><input id=r name=resume type=file accept=".pdf,.docx" required>
+<label for=o>This is an office-based role in Hammersmith, with at least four days per week required
+onsite. Are you comfortable with this requirement? *</label><select id=o name=office required>
+<option value="">Select...</option><option>Yes</option><option>No</option></select>
+"""
+        )
+    ),
     "silent": page(form(BASICS, "send(this, () => {})")),
     "bad-phone": page(
         form(

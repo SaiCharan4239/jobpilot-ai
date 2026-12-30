@@ -5,7 +5,7 @@ const ATS = "http://127.0.0.1:8200";
 const run = Math.random().toString(36).slice(2, 8);
 
 /** A user with a profile, a resume, and one job whose form is a practice form on this machine. */
-async function setUp(page: Page, name: string, form: string) {
+async function setUp(page: Page, name: string, form: string, fullName = "Lena Hartwig") {
   const board = `${form}-${test.info().project.name}-${run}`;
   await page.request.put(`${ATS}/boards/${board}`, {
     data: [
@@ -25,7 +25,7 @@ async function setUp(page: Page, name: string, form: string) {
   const headers = { origin: "http://localhost:3100" };
   const patched = await page.request.patch("/api/profile", {
     headers,
-    data: { base_version: 1, personal: { full_name: "Lena Hartwig" } },
+    data: { base_version: 1, personal: { full_name: fullName } },
   });
   expect(patched.ok()).toBeTruthy();
   await page.goto("/resumes");
@@ -67,6 +67,25 @@ test("the agent asks for a missing answer, then sends the application by itself"
   await page.getByLabel("Answer", { exact: true }).fill("On your website");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("On your website")).toBeVisible();
+});
+
+test("a long name is split once, and kept in the profile", async ({ page }) => {
+  test.setTimeout(120_000);
+  const board = await setUp(page, "lena", "names", "Lena Sofia Hartwig");
+  await page.getByRole("button", { name: "Apply for me" }).click();
+  await page.getByRole("button", { name: "Check and send" }).click();
+  await expect(page.getByLabel("First Name")).toHaveValue("Lena Sofia", { timeout: 40_000 });
+  await expect(page.getByLabel("Last Name")).toHaveValue("Hartwig");
+  await expect(page.getByText("You are asked only once.").first()).toBeVisible();
+  await page.getByLabel("First Name").fill("Lena");
+  await page.getByLabel("Last Name").fill("Sofia Hartwig");
+  await page.getByLabel("Are you happy to work from our office").fill("Yes");
+  await expect(page.getByLabel("Use this answer for other applications too")).toHaveCount(0);
+  await page.getByRole("button", { name: "Save and send the application" }).click();
+  await expect(page.getByText("The website confirmed it on")).toBeVisible({ timeout: 40_000 });
+  expect((await sent(page, board))[0]).toMatchObject({ first: "Lena", last: "Sofia Hartwig" });
+  await page.goto("/profile");
+  await expect(page.getByLabel("Last name")).toHaveValue("Sofia Hartwig");
 });
 
 test("the user solves the website's check in the app", async ({ page }) => {

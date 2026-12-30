@@ -39,7 +39,16 @@ from app.schemas.applying import (
     ResumeUsed,
 )
 from app.services import audit
-from app.services.applying.answers import Known, can_save, country_name, problem, save
+from app.services import profile as profiles
+from app.services.applying.answers import (
+    Known,
+    can_save,
+    country_name,
+    find,
+    name_part,
+    problem,
+    save,
+)
 from app.services.applying.decide import is_open
 from app.services.applying.states import LEASE, WORKING, move, record
 from app.services.discovery.jobs import get_job
@@ -227,8 +236,9 @@ def known_for(db: Session, user: User, countries: list[str]) -> Known:
 
 def answer(
     db: Session, user: User, application_id: uuid.UUID, wanted: list[AnswerIn]
-) -> bool:  # fmt: skip
-    """Store the user's answers. Once nothing is open, the agent goes on: returns True."""
+) -> tuple[bool, bool]:  # fmt: skip
+    """Store the user's answers. Returns whether nothing is open any more, so that the agent goes
+    on, and whether the profile changed."""
     app = get(db, user.id, application_id, lock=True)
     if app.status != "needs_info" or not app.form:
         raise ApiError(409, "not_now", "This application does not wait for answers.")
@@ -236,6 +246,7 @@ def answer(
     fields = {f.key: f for f in form.fields()}
     answers = dict(app.answers or {})
     known = known_for(db, user, app.snapshot["countries"])
+    name: dict[str, str] = {}
     for item in wanted:
         f = fields.get(item.key)
         if f is None or f.kind == "file":
@@ -245,13 +256,20 @@ def answer(
         answers[f.key] = Answer(value=item.value, source="you").model_dump(mode="json")
         if item.save and can_save(f):
             save(db, user.id, f, item.value, known)
+        name |= name_part(f, item.value)
     app.answers = answers
     given = {k: Answer.model_validate(v) for k, v in answers.items()}
     ready = not any(is_open(f, given.get(f.key)) for f in fields.values())
     if ready:
         _queue(db, app)
+    changed = False
+    if name:
+        before, after = profiles.keep_name(db, user.id, name)  # commits all of this
+        changed = after != before
+        if app.profile_version_no == before:
+            app.profile_version_no = after  # written answers stay valid
     db.commit()
-    return ready
+    return ready, changed
 
 
 # Reading -------------------------------------------------------------------------------------
@@ -319,9 +337,17 @@ def read(db: Session, user: User, application_id: uuid.UUID) -> ApplicationOut:
     app = get(db, user.id, application_id)
     given = {k: Answer.model_validate(v) for k, v in (app.answers or {}).items()}
     waiting = app.status == "needs_info"
+    known = known_for(db, user, app.snapshot["countries"]) if waiting else None
     questions = []
     for f in Form.model_validate(app.form or {}).fields():
         a = given.get(f.key) or Answer()
+        still_open = waiting and is_open(f, a)
+        if known and still_open and f.kind != "checkbox":
+            # Known by now, for example from another application. The user sees it before sending.
+            found = find(f, known)
+            sure = not found.empty() and not found.check and a.source != "you"
+            if a.empty() or (sure and found.value != a.value):
+                a = found
         questions.append(
             QuestionOut(
                 field=f,
@@ -329,7 +355,7 @@ def read(db: Session, user: User, application_id: uuid.UUID) -> ApplicationOut:
                 source=a.source,
                 note=a.note,
                 filename=a.file.name if a.file else None,
-                open=waiting and is_open(f, a),
+                open=still_open,
                 can_save=can_save(f),
             )
         )

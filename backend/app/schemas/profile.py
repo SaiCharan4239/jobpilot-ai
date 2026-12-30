@@ -20,6 +20,9 @@ from app.schemas.resume import Certification, Education, Experience, Project
 
 class Personal(Strict):
     full_name: OptShort = None
+    # As application forms ask for them. Only the user knows how a name of three words is split.
+    first_name: OptShort = None
+    last_name: OptShort = None
     headline: OptShort = None
     phone: OptShort = None
     location: OptShort = None

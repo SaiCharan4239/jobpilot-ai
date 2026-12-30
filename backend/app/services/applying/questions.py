@@ -10,10 +10,16 @@ from app.services.discovery.places import country_code
 _TOPICS: list[tuple[str, str]] = [
     ("resume", r"^(resume|cv|curriculum vitae|lebenslauf)\b|\b(resume|cv)\b(?!.*cover)"),
     ("cover_letter", r"cover letter|motivation(al)? letter|anschreiben"),
-    ("first_name", r"^(legal |preferred )?(first|given|fore) ?name\b|^vorname"),
+    (
+        "first_name",
+        r"^(legal |preferred )?(first|given|fore) ?name\b(?! (and|&) last)|^vorname",
+    ),
     ("last_name", r"^(legal )?(last|family|sur) ?name\b|^surname|^nachname"),
     ("preferred_name", r"preferred name|name .*(prefer|like us to (call|use))|nickname"),
-    ("full_name", r"^((your|legal|full|candidate) )*name$"),
+    (
+        "full_name",
+        r"^((your|legal|full|candidate) )*name$|^(legal )?first (name )?(and|&) last name",
+    ),
     ("email", r"\be ?mail\b"),
     (
         "phone",
@@ -85,6 +91,13 @@ _OPEN = re.compile(
     r"what (is|was) (something|the)|cover letter|additional information|anything else|summari[sz]e",
     re.I,
 )
+# About this one job, such as days in its office. The same words mean something else elsewhere.
+_THIS_JOB = re.compile(
+    r"\b(this|the|our) ((\w+|office based) )?(role|position|job|vacancy|opening|requirements?|"
+    r"offices?|location|schedule)\b|\b(in|the|from) office\b|\boffice based\b|\bon ?site\b|"
+    r"\bhybrid\b|\bin person\b|\bcommut|\bdays? (per|a|each|every) week\b|\bshifts?\b|\bon ?call\b",
+    re.I,
+)
 # These depend on where the job is.
 PER_COUNTRY = {"sponsorship", "authorization", "salary", "relocation"}
 # Known for sure from the profile, so they are not kept twice.
@@ -97,6 +110,10 @@ FROM_PROFILE = {
 def normal(text: str) -> str:
     text = unicodedata.normalize("NFKC", text).casefold()
     return " ".join(re.sub(r"[^\w+#]+", " ", text).split())
+
+
+def depends_on_job(f: FormField) -> bool:
+    return f.topic is None and bool(_THIS_JOB.search(re.sub(r"[-_/]+", " ", f.label)))
 
 
 def is_secret(text: str) -> bool:
