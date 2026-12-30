@@ -121,6 +121,7 @@ class JobFilters(Strict):
     eligibility: list[Eligibility] = Field(default_factory=list)
     sponsorship: list[Sponsorship] = Field(default_factory=list)
     shortlisted: bool = Field(default=False, description="Only jobs on the shortlist")
+    application: Literal["sent", "not_sent"] | None = None
     status: Literal["open", "closed"] = "open"
     sort: Literal["match", "newest", "company", "title"] = "match"
     page: int = Field(default=1, ge=1, le=10_000)
@@ -151,6 +152,9 @@ class JobOut(Strict):
     sponsorship: Sponsorship | None
     resume_status: Literal["choose", "pending", "failed", "review", "approved"] | None = Field(
         description="Null: not on the shortlist"
+    )
+    application_state: str | None = Field(
+        description="The stage of the application if it was sent, otherwise its status"
     )
 
 
@@ -231,6 +235,8 @@ class JobDetail(JobOut):
 
 
 class JobSummary(Strict):
+    found_ever: int = Field(description="Also those that are closed now")
+    found_today: int = Field(description="Open jobs that are new since midnight")
     open_jobs: int
     matching: int
     matching_this_week: int

@@ -174,9 +174,20 @@ Known limitations:
 - "Awaiting submission approval" from the specification does not exist, because there is no approval step.
 - "Discovered" jobs are on the Jobs page, not in this list.
 
-## Phase 8: Analytics
+## Phase 8: Analytics (done)
 
-- [ ] Metrics and charts
+- [x] Response rate, interview rate, offers, rejections and time to an answer, for 3 months, 12 months or all time
+- [x] Charts (Recharts): applications by month, company, country, role and status; open jobs by match score and sponsorship
+- [x] Company and sponsorship tables; the numbers of every chart are also in a table
+- [x] Dashboard: interviews, offers, rejections, jobs found so far and new today
+- [x] Jobs list: application status on each job, and a filter for it
+
+Known limitations:
+
+- The results are as good as the stages that the user enters, because JobPilot does not read their mailbox.
+- A job belongs to a role only if its title has all words of a target role; the rest is "Other roles".
+- Dates are those of the time zone in the automation settings.
+- Everything is calculated when the page opens. 2,000 applications take well under a second.
 
 ## Phase 9: Testing and deployment
 

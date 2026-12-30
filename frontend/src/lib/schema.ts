@@ -959,6 +959,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Overview
+         * @description The period is about when applications were sent. Everything about jobs is as of now.
+         */
+        get: operations["overview_api_analytics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/automation": {
         parameters: {
             query?: never;
@@ -1465,6 +1485,32 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnalyticsOut */
+        AnalyticsOut: {
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "3m" | "12m" | "all";
+            results: components["schemas"]["Results"];
+            /** Rejected */
+            rejected: number;
+            /** Median Days To Reply */
+            median_days_to_reply: number | null;
+            /** Months */
+            months: components["schemas"]["MonthOut"][];
+            /** Companies */
+            companies: components["schemas"]["GroupResults"][];
+            /** Countries */
+            countries: components["schemas"]["GroupResults"][];
+            /** Roles */
+            roles: components["schemas"]["GroupResults"][];
+            /** States */
+            states: {
+                [key: string]: number;
+            };
+            jobs: components["schemas"]["JobNumbers"];
+        };
         /** AnswerBank */
         AnswerBank: {
             /** Known */
@@ -2220,6 +2266,19 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** GroupResults */
+        GroupResults: {
+            /** Sent */
+            sent: number;
+            /** Replied */
+            replied: number;
+            /** Interviewed */
+            interviewed: number;
+            /** Offers */
+            offers: number;
+            /** Name */
+            name: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2337,6 +2396,11 @@ export interface components {
              * @description Null: not on the shortlist
              */
             resume_status: ("choose" | "pending" | "failed" | "review" | "approved") | null;
+            /**
+             * Application State
+             * @description The stage of the application if it was sent, otherwise its status
+             */
+            application_state: string | null;
             /** Apply Url */
             apply_url: string;
             /** Platform */
@@ -2381,6 +2445,39 @@ export interface components {
             at: string;
             /** Fields */
             fields: string[];
+        };
+        /** JobGroup */
+        JobGroup: {
+            /** Name */
+            name: string;
+            /** Open */
+            open: number;
+            /** Strong */
+            strong: number;
+            /** Confirmed */
+            confirmed: number;
+            /** Likely */
+            likely: number;
+        };
+        /**
+         * JobNumbers
+         * @description Jobs at the companies that the user follows, as of now.
+         */
+        JobNumbers: {
+            /** Open */
+            open: number;
+            /** Scores */
+            scores: components["schemas"]["ScoreBand"][];
+            /** Not Scored */
+            not_scored: number;
+            /** Sponsorship */
+            sponsorship: {
+                [key: string]: number;
+            };
+            /** Countries */
+            countries: components["schemas"]["JobGroup"][];
+            /** Companies */
+            companies: components["schemas"]["JobGroup"][];
         };
         /** JobOut */
         JobOut: {
@@ -2440,6 +2537,11 @@ export interface components {
              * @description Null: not on the shortlist
              */
             resume_status: ("choose" | "pending" | "failed" | "review" | "approved") | null;
+            /**
+             * Application State
+             * @description The stage of the application if it was sent, otherwise its status
+             */
+            application_state: string | null;
         };
         /** JobPage */
         JobPage: {
@@ -2507,6 +2609,16 @@ export interface components {
         };
         /** JobSummary */
         JobSummary: {
+            /**
+             * Found Ever
+             * @description Also those that are closed now
+             */
+            found_ever: number;
+            /**
+             * Found Today
+             * @description Open jobs that are new since midnight
+             */
+            found_today: number;
             /** Open Jobs */
             open_jobs: number;
             /** Matching */
@@ -2735,6 +2847,13 @@ export interface components {
              * @enum {string}
              */
             page: "profile" | "preferences" | "resumes";
+        };
+        /** MonthOut */
+        MonthOut: {
+            /** Month */
+            month: string;
+            /** Sent */
+            sent: number;
         };
         /** NotificationOut */
         NotificationOut: {
@@ -3086,6 +3205,20 @@ export interface components {
         Restore: {
             /** Base Version */
             base_version: number;
+        };
+        /**
+         * Results
+         * @description What became of the applications that were sent.
+         */
+        Results: {
+            /** Sent */
+            sent: number;
+            /** Replied */
+            replied: number;
+            /** Interviewed */
+            interviewed: number;
+            /** Offers */
+            offers: number;
         };
         /** ResumeContent */
         ResumeContent: {
@@ -3563,6 +3696,15 @@ export interface components {
             next_run_at: string | null;
             /** Last Run At */
             last_run_at: string | null;
+        };
+        /** ScoreBand */
+        ScoreBand: {
+            /** Lowest */
+            lowest: number;
+            /** Highest */
+            highest: number;
+            /** Jobs */
+            jobs: number;
         };
         /** SectionStyle */
         SectionStyle: {
@@ -6083,6 +6225,39 @@ export interface operations {
             };
         };
     };
+    overview_api_analytics_get: {
+        parameters: {
+            query?: {
+                period?: "3m" | "12m" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                jobpilot_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     overview_api_automation_get: {
         parameters: {
             query?: never;
@@ -6818,6 +6993,7 @@ export interface operations {
                 sponsorship?: ("confirmed" | "likely" | "unverified" | "unavailable")[];
                 /** @description Only jobs on the shortlist */
                 shortlisted?: boolean;
+                application?: ("sent" | "not_sent") | null;
                 status?: "open" | "closed";
                 sort?: "match" | "newest" | "company" | "title";
                 page?: number;

@@ -156,6 +156,11 @@ changes the status, and writes the history. The list (`tracking.py`) joins appli
 none in one query, so filters, counts and pages cover both. Reminders (`reminders.py`) run every minute and are marked
 on the row that they belong to, under a lock, so each is sent once.
 
+**Analytics** (`services/analytics.py`) have no table of their own. Results come from replaying the history of each
+application, so an application that was rejected after an interview still counts as an interview, and a stage that the
+user took back does not. Numbers about jobs come from the same conditions as the jobs list. Charts use one colour, as
+each shows one measure; the colour was checked for contrast in light and dark mode.
+
 **At most once.** `agent.py` commits `application_attempts.sent_at` before it presses the button. If the worker
 dies later, or the website says nothing, the application becomes `unclear` and is never sent again unless
 the user says that it did not arrive. The database allows `submitted` only with who confirmed it. A lease of three
@@ -269,6 +274,8 @@ Routes, all under `/api` (details in `docs/openapi.json`):
 | Jobs | `GET /jobs`, `/jobs/{id}`, `/jobs/summary`, `/jobs/countries`; `POST /jobs/score`, `/jobs/{id}/review` |
 | Job resumes | `GET /shortlist`; `PUT` and `DELETE /jobs/{id}/shortlist`; `GET`, `PUT` and `PATCH /jobs/{id}/resume`; `POST .../approve`, `.../approve-version`; `GET .../draft?format=pdf\|docx` |
 | Applications | `GET` and `POST /jobs/{id}/application`; `GET /applications`, `/applications/{id}`; `PUT .../answers`; `POST .../retry`, `.../cancel`, `.../outcome`; `GET` and `POST .../live`; `GET .../picture/{name}`, `.../resume`; `GET` and `PUT /apply-settings` |
+| Tracking | `GET` and `POST /applications`; `GET /applications/upcoming`; `PATCH` and `DELETE /applications/{id}`; `POST .../stage`, `.../followed-up`, `.../interviews`; `PUT` and `DELETE /interviews/{id}`; `POST /jobs/{id}/application/applied` |
+| Analytics | `GET /analytics?period=3m\|12m\|all` |
 | Answers | `GET` and `POST /answers`; `PUT` and `DELETE /answers/{id}` |
 | Visa | `GET /visa` |
 | Discovery | `GET` and `POST /discovery-runs` |
@@ -276,8 +283,6 @@ Routes, all under `/api` (details in `docs/openapi.json`):
 | Notifications | `GET /notifications`; `POST /notifications/read` |
 | Emails | `GET /email`; `PUT /email/settings`; `POST /email/send-now`, `/email/confirm-address`, `/email/unsubscribe`, `/email/unsubscribe/one-click`, `/email/webhooks/resend` |
 | Account | `GET /account/export`; `POST /account/delete` |
-
-**Planned** area: `/analytics`.
 
 ## External services
 

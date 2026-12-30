@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "JobPilot AI API",
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "paths": {
     "/api/health": {
@@ -4016,6 +4016,71 @@
         }
       }
     },
+    "/api/analytics": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Overview",
+        "description": "The period is about when applications were sent. Everything about jobs is as of now.",
+        "operationId": "overview_api_analytics_get",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "3m",
+                "12m",
+                "all"
+              ],
+              "type": "string",
+              "default": "12m",
+              "title": "Period"
+            }
+          },
+          {
+            "name": "jobpilot_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Jobpilot Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/automation": {
       "get": {
         "tags": [
@@ -5424,6 +5489,26 @@
             "description": "Only jobs on the shortlist"
           },
           {
+            "name": "application",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "sent",
+                    "not_sent"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Application"
+            }
+          },
+          {
             "name": "status",
             "in": "query",
             "required": false,
@@ -5951,6 +6036,90 @@
   },
   "components": {
     "schemas": {
+      "AnalyticsOut": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "3m",
+              "12m",
+              "all"
+            ],
+            "title": "Period"
+          },
+          "results": {
+            "$ref": "#/components/schemas/Results"
+          },
+          "rejected": {
+            "type": "integer",
+            "title": "Rejected"
+          },
+          "median_days_to_reply": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Days To Reply"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/MonthOut"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "companies": {
+            "items": {
+              "$ref": "#/components/schemas/GroupResults"
+            },
+            "type": "array",
+            "title": "Companies"
+          },
+          "countries": {
+            "items": {
+              "$ref": "#/components/schemas/GroupResults"
+            },
+            "type": "array",
+            "title": "Countries"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/GroupResults"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "states": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "States"
+          },
+          "jobs": {
+            "$ref": "#/components/schemas/JobNumbers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "period",
+          "results",
+          "rejected",
+          "median_days_to_reply",
+          "months",
+          "companies",
+          "countries",
+          "roles",
+          "states",
+          "jobs"
+        ],
+        "title": "AnalyticsOut"
+      },
       "AnswerBank": {
         "properties": {
           "known": {
@@ -8369,6 +8538,47 @@
         ],
         "title": "FormatNote"
       },
+      "GroupResults": {
+        "properties": {
+          "sent": {
+            "type": "integer",
+            "title": "Sent"
+          },
+          "replied": {
+            "type": "integer",
+            "title": "Replied"
+          },
+          "interviewed": {
+            "type": "integer",
+            "title": "Interviewed"
+          },
+          "offers": {
+            "type": "integer",
+            "title": "Offers"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sent",
+          "replied",
+          "interviewed",
+          "offers",
+          "name"
+        ],
+        "title": "GroupResults"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -8777,6 +8987,18 @@
             "title": "Resume Status",
             "description": "Null: not on the shortlist"
           },
+          "application_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application State",
+            "description": "The stage of the application if it was sent, otherwise its status"
+          },
           "apply_url": {
             "type": "string",
             "title": "Apply Url"
@@ -8917,6 +9139,7 @@
           "eligibility",
           "sponsorship",
           "resume_status",
+          "application_state",
           "apply_url",
           "platform",
           "description",
@@ -8966,6 +9189,92 @@
           "fields"
         ],
         "title": "JobEventOut"
+      },
+      "JobGroup": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "open": {
+            "type": "integer",
+            "title": "Open"
+          },
+          "strong": {
+            "type": "integer",
+            "title": "Strong"
+          },
+          "confirmed": {
+            "type": "integer",
+            "title": "Confirmed"
+          },
+          "likely": {
+            "type": "integer",
+            "title": "Likely"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "open",
+          "strong",
+          "confirmed",
+          "likely"
+        ],
+        "title": "JobGroup"
+      },
+      "JobNumbers": {
+        "properties": {
+          "open": {
+            "type": "integer",
+            "title": "Open"
+          },
+          "scores": {
+            "items": {
+              "$ref": "#/components/schemas/ScoreBand"
+            },
+            "type": "array",
+            "title": "Scores"
+          },
+          "not_scored": {
+            "type": "integer",
+            "title": "Not Scored"
+          },
+          "sponsorship": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Sponsorship"
+          },
+          "countries": {
+            "items": {
+              "$ref": "#/components/schemas/JobGroup"
+            },
+            "type": "array",
+            "title": "Countries"
+          },
+          "companies": {
+            "items": {
+              "$ref": "#/components/schemas/JobGroup"
+            },
+            "type": "array",
+            "title": "Companies"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "open",
+          "scores",
+          "not_scored",
+          "sponsorship",
+          "countries",
+          "companies"
+        ],
+        "title": "JobNumbers",
+        "description": "Jobs at the companies that the user follows, as of now."
       },
       "JobOut": {
         "properties": {
@@ -9185,6 +9494,18 @@
             ],
             "title": "Resume Status",
             "description": "Null: not on the shortlist"
+          },
+          "application_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application State",
+            "description": "The stage of the application if it was sent, otherwise its status"
           }
         },
         "additionalProperties": false,
@@ -9211,7 +9532,8 @@
           "score",
           "eligibility",
           "sponsorship",
-          "resume_status"
+          "resume_status",
+          "application_state"
         ],
         "title": "JobOut"
       },
@@ -9458,6 +9780,16 @@
       },
       "JobSummary": {
         "properties": {
+          "found_ever": {
+            "type": "integer",
+            "title": "Found Ever",
+            "description": "Also those that are closed now"
+          },
+          "found_today": {
+            "type": "integer",
+            "title": "Found Today",
+            "description": "Open jobs that are new since midnight"
+          },
           "open_jobs": {
             "type": "integer",
             "title": "Open Jobs"
@@ -9491,6 +9823,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "found_ever",
+          "found_today",
           "open_jobs",
           "matching",
           "matching_this_week",
@@ -10039,6 +10373,25 @@
           "page"
         ],
         "title": "MissingItem"
+      },
+      "MonthOut": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "sent": {
+            "type": "integer",
+            "title": "Sent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "sent"
+        ],
+        "title": "MonthOut"
       },
       "NotificationOut": {
         "properties": {
@@ -11313,6 +11666,36 @@
           "base_version"
         ],
         "title": "Restore"
+      },
+      "Results": {
+        "properties": {
+          "sent": {
+            "type": "integer",
+            "title": "Sent"
+          },
+          "replied": {
+            "type": "integer",
+            "title": "Replied"
+          },
+          "interviewed": {
+            "type": "integer",
+            "title": "Interviewed"
+          },
+          "offers": {
+            "type": "integer",
+            "title": "Offers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sent",
+          "replied",
+          "interviewed",
+          "offers"
+        ],
+        "title": "Results",
+        "description": "What became of the applications that were sent."
       },
       "ResumeContent": {
         "properties": {
@@ -12589,6 +12972,30 @@
           "last_run_at"
         ],
         "title": "ScheduleOut"
+      },
+      "ScoreBand": {
+        "properties": {
+          "lowest": {
+            "type": "integer",
+            "title": "Lowest"
+          },
+          "highest": {
+            "type": "integer",
+            "title": "Highest"
+          },
+          "jobs": {
+            "type": "integer",
+            "title": "Jobs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lowest",
+          "highest",
+          "jobs"
+        ],
+        "title": "ScoreBand"
       },
       "SectionStyle": {
         "properties": {

@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from app.api import (
     account,
+    analytics,
     applying,
     auth,
     automation,
@@ -25,7 +26,7 @@ settings = get_settings()
 
 app = FastAPI(
     title=f"{settings.app_name} API",
-    version="0.7.0",
+    version="0.8.0",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
     redoc_url=None,
@@ -86,6 +87,7 @@ for module in (
     resumes,
     tailoring,
     applying,
+    analytics,
     automation,
     notifications,
     emails,

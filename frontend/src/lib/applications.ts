@@ -54,6 +54,9 @@ export const INTERVIEWS: Record<Interview["kind"], string> = {
   other: "Other appointment",
 };
 
+/** The state of an application as the list of jobs tells it: a stage, or what the agent does. */
+export const stateBadge = (state: string) => STAGES[state as Stage] ?? STATUS[state as Status];
+
 /** What the badge of an application says. */
 export const badgeOf = (a: Pick<Application, "status" | "stage">) => (a.stage ? STAGES[a.stage] : STATUS[a.status]);
 

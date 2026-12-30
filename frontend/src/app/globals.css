@@ -16,6 +16,7 @@
   --destructive: light-dark(#b3261e, #ff8f85);
   --success: light-dark(#1b6b4a, #74d3a8);
   --ring: light-dark(#1f7391, #6fc1dd);
+  --chart: light-dark(#0b78a8, #2f9ccc); /* checked for contrast on both backgrounds */
   --rail: light-dark(#123449, #091520);
   --rail-foreground: #dcebf1;
   --rail-active: light-dark(#1e4b66, #17303f);

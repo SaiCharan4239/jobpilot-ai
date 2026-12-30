@@ -116,6 +116,7 @@ function Jobs() {
           {choice("min_score", "Match", "Any", [["85", "Excellent"], ["70", "Strong or better"], ["50", "Moderate or better"]])}
           {choice("eligibility", "Can I apply?", "Any", Object.entries(ELIGIBILITY).map(([key, e]): [string, string] => [key, e.label]))}
           {choice("sponsorship", "Sponsorship", "Any", [["confirmed", "Confirmed"], ["likely", "Likely"], ["unverified", "Not stated"], ["unavailable", "Not available"]])}
+          {choice("application", "Application", "Any", [["not_sent", "Not applied yet"], ["sent", "Applied"]])}
           {choice("sort", "Sort by", "Best match", [["newest", "Newest first"], ["company", "Company"], ["title", "Job title"]])}
         </div>
         <div className="flex flex-wrap items-center gap-x-6">

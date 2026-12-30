@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BriefcaseBusiness, Building2, FileText, LayoutDashboard, LogOut, Mail, MessagesSquare, Plane, Send, Settings, SlidersHorizontal, Timer, UserRound } from "lucide-react";
+import { Bell, BriefcaseBusiness, Building2, ChartColumn, FileText, LayoutDashboard, LogOut, Mail, MessagesSquare, Plane, Send, Settings, SlidersHorizontal, Timer, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
@@ -13,6 +13,7 @@ const LINKS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/jobs", label: "Jobs", icon: BriefcaseBusiness },
   { href: "/applications", label: "Applications", icon: Send },
+  { href: "/analytics", label: "Analytics", icon: ChartColumn },
   { href: "/visa", label: "Visa opportunities", icon: Plane },
   { href: "/companies", label: "Companies", icon: Building2 },
   { href: "/profile", label: "My profile", icon: UserRound },

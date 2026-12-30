@@ -8,28 +8,45 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.errors import not_found
 from app.models import (
+    Application,
     Job,
     JobEvent,
     JobMatch,
     ShortlistedJob,
+    User,
     UserCompany,
     UserPreferences,
     UserProfile,
 )
 from app.schemas.discovery import JobFilters
+from app.services.automation.times import zone
 from app.services.discovery.describe import role_words, title_key
 
 
 def _visible(user_id: uuid.UUID) -> Select:
     return (
-        select(Job, UserCompany, JobMatch, ShortlistedJob.status)
+        select(Job, UserCompany, JobMatch, ShortlistedJob.status, _application_state())
         .join(UserCompany, UserCompany.company_id == Job.company_id)
         .outerjoin(JobMatch, and_(JobMatch.job_id == Job.id, JobMatch.user_id == user_id))
         .outerjoin(
             ShortlistedJob,
             and_(ShortlistedJob.job_id == Job.id, ShortlistedJob.user_id == user_id),
         )
+        .outerjoin(Application, and_(Application.job_id == Job.id, Application.user_id == user_id))
         .where(UserCompany.user_id == user_id)
+    )
+
+
+def _application_state() -> ColumnElement[str | None]:
+    """The stage once it was sent, and before that what the agent does."""
+    return func.coalesce(Application.stage, Application.status)
+
+
+def application_state_of(db: Session, user_id: uuid.UUID, job_id: uuid.UUID) -> str | None:
+    return db.scalar(
+        select(_application_state()).where(
+            Application.user_id == user_id, Application.job_id == job_id
+        )
     )
 
 
@@ -115,6 +132,10 @@ def _conditions(db: Session, user_id: uuid.UUID, f: JobFilters) -> list[ColumnEl
         out.append(Job.level.in_(f.level))
     if f.shortlisted:
         out.append(ShortlistedJob.id.is_not(None))
+    if f.application == "sent":
+        out.append(Application.stage.is_not(None))
+    elif f.application == "not_sent":
+        out.append(Application.stage.is_(None))
     if f.with_salary:
         out.append(or_(Job.salary_min.is_not(None), Job.salary_max.is_not(None)))
     if f.min_score is not None:
@@ -131,7 +152,7 @@ def _conditions(db: Session, user_id: uuid.UUID, f: JobFilters) -> list[ColumnEl
 
 def search(
     db: Session, user_id: uuid.UUID, f: JobFilters
-) -> tuple[list[tuple[Job, UserCompany, JobMatch | None, str | None]], int]:
+) -> tuple[list[tuple[Job, UserCompany, JobMatch | None, str | None, str | None]], int]:
     query = _visible(user_id).where(*_conditions(db, user_id, f))
     ids = query.with_only_columns(Job.id).subquery()
     total = db.scalar(select(func.count()).select_from(ids)) or 0
@@ -177,7 +198,14 @@ def summary(db: Session, user_id: uuid.UUID) -> dict[str, int]:
 
     version = db.scalar(select(UserProfile.version_no).where(UserProfile.user_id == user_id))
     preferred = base.model_copy(update={"preferred": True})
+    timezone = db.scalar(select(User.timezone).where(User.id == user_id))
+    midnight = datetime.now(zone(timezone)).replace(hour=0, minute=0, second=0, microsecond=0)
+    ever = select(func.count()).select_from(
+        _visible(user_id).where(Job.duplicate_of_id.is_(None)).with_only_columns(Job.id).subquery()
+    )
     return {
+        "found_ever": db.scalar(ever) or 0,
+        "found_today": count(arrived_at() >= midnight),
         "open_jobs": count(),
         "matching": count(filters=preferred),
         "matching_this_week": count(

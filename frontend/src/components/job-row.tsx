@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Job } from "@/lib/api";
+import { stateBadge } from "@/lib/applications";
 import { jobFacts, placeText } from "@/lib/jobs";
 import { ELIGIBILITY, RESUME_STATUS, SPONSORSHIP } from "@/lib/match";
 import { formatDate } from "@/lib/utils";
@@ -26,7 +27,8 @@ export function JobRow({ job }: { job: Job }) {
               {sponsorship && eligibility !== "eligible" && sponsorship !== "unavailable" && (
                 <Badge tone={SPONSORSHIP[sponsorship].tone}>{SPONSORSHIP[sponsorship].label}</Badge>
               )}
-              {job.resume_status && <Badge tone={RESUME_STATUS[job.resume_status].tone}>{RESUME_STATUS[job.resume_status].label}</Badge>}
+              {job.resume_status && !job.application_state && <Badge tone={RESUME_STATUS[job.resume_status].tone}>{RESUME_STATUS[job.resume_status].label}</Badge>}
+              {job.application_state && <Badge tone={stateBadge(job.application_state).tone}>{stateBadge(job.application_state).label}</Badge>}
               {jobFacts(job).map((fact) => (
                 <Badge key={fact}>{fact}</Badge>
               ))}

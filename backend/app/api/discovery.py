@@ -133,8 +133,22 @@ def remove(company_id: uuid.UUID, user: CurrentUser, db: Db) -> None:
     company_service.remove_company(db, user.id, company_id)
 
 
-def _job(job: Job, follow: UserCompany, match: JobMatch | None, resume_status: str | None) -> dict:
-    other = ("company", "company_id", "score", "eligibility", "sponsorship", "resume_status")
+def _job(
+    job: Job,
+    follow: UserCompany,
+    match: JobMatch | None,
+    resume_status: str | None,
+    application_state: str | None,
+) -> dict:
+    other = (
+        "company",
+        "company_id",
+        "score",
+        "eligibility",
+        "sponsorship",
+        "resume_status",
+        "application_state",
+    )
     values = {key: getattr(job, key) for key in JobOut.model_fields if key not in other}
     for key in ("score", "eligibility", "sponsorship"):
         values[key] = getattr(match, key) if match else None
@@ -143,6 +157,7 @@ def _job(job: Job, follow: UserCompany, match: JobMatch | None, resume_status: s
         "company": follow.name,
         "company_id": follow.id,
         "resume_status": resume_status,
+        "application_state": application_state,
     }
 
 
@@ -177,6 +192,7 @@ def score(user: CurrentUser, tasks: BackgroundTasks) -> None:
 @jobs.get("/{job_id}")
 def read(job_id: uuid.UUID, user: CurrentUser, db: Db) -> JobDetail:
     job, follow, events = job_service.get_job(db, user.id, job_id)
+    state = job_service.application_state_of(db, user.id, job_id)
     match, result, analysis = match_service.read_match(db, user.id, job_id)
     version = match_service.load_person(db, user.id).version_no
     out = None
@@ -205,7 +221,7 @@ def read(job_id: uuid.UUID, user: CurrentUser, db: Db) -> JobDetail:
             or match.review["source_hash"] != analysis.source_hash,
         )
     return JobDetail(
-        **_job(job, follow, match, tailoring.status_of(db, user.id, job_id)),
+        **_job(job, follow, match, tailoring.status_of(db, user.id, job_id), state),
         apply_url=job.apply_url,
         platform=CONNECTORS[job.source.ats].label,
         description=job.description,

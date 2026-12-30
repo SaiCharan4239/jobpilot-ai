@@ -184,6 +184,20 @@ export default function DashboardPage() {
               </dd>
             </div>
             <div>
+              <dt>Interviews, offers, rejections</dt>
+              <dd className="font-semibold tabular-nums">
+                <Link href="/analytics" className="underline underline-offset-4 hover:text-primary">
+                  {reached("interview")}, {reached("offer")}, {reached("rejected")}
+                </Link>
+              </dd>
+            </div>
+            <div>
+              <dt>Jobs found so far</dt>
+              <dd className="font-semibold tabular-nums">
+                {jobs.data.found_ever.toLocaleString()}, {jobs.data.found_today.toLocaleString()} new today
+              </dd>
+            </div>
+            <div>
               <dt>Open jobs at companies you follow</dt>
               <dd className="font-semibold tabular-nums">
                 <Link href="/jobs" className="underline underline-offset-4 hover:text-primary">

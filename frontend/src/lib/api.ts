@@ -63,6 +63,10 @@ export type AnswerBank = Schemas["AnswerBank"];
 export type SavedAnswer = Schemas["SavedAnswerOut"];
 export type LiveEvent = Partial<components["schemas"]["LiveEvent"]> & Pick<components["schemas"]["LiveEvent"], "kind">;
 
+export type Analytics = Schemas["AnalyticsOut"];
+export type GroupResults = Schemas["GroupResults"];
+export type JobGroup = Schemas["JobGroup"];
+
 export type FieldErrors = Record<string, string>;
 
 export class ApiError extends Error {
