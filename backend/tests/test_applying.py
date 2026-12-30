@@ -491,7 +491,10 @@ def test_emails_about_applications(ana, outbox):
     digest = outbox("ana@example.com")[-1].get_body(("plain",)).get_content()
     assert "APPLICATIONS WAITING FOR YOU" in digest
     token = re.search(r"token=(\S+)", mails[0].get_body(("plain",)).get_content())[1]
-    assert ana.post("/api/email/unsubscribe", json={"token": token}).status_code == 204
+    assert (
+        ana.post("/api/email/unsubscribe", json={"token": token, "stop": "alerts"}).status_code
+        == 204
+    )
     assert ana.get("/api/email").json()["settings"]["alert_applications"] is False
 
 

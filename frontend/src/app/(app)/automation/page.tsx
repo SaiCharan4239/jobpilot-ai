@@ -64,6 +64,12 @@ export default function AutomationPage() {
           JobPilot, wait a minute. Otherwise start it again with <code>docker compose up</code>.
         </Note>
       )}
+      <p className="mb-6 text-sm text-muted-foreground">
+        JobPilot can also apply for the best matches by itself.{" "}
+        <Link href="/applications/settings" className="font-semibold text-foreground underline underline-offset-4">
+          Automatic applying
+        </Link>
+      </p>
       {data.paused && (
         <Note>
           Automatic searches are paused in your <Link href="/preferences" className="underline underline-offset-4">job preferences</Link>.

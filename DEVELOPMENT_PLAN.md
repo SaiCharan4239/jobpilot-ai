@@ -39,14 +39,13 @@ Known limitations:
 - [x] Any careers page (added 2026-12-30): connectors for Workday, Oracle Recruiting, iCIMS and Google, and a
       general reader for company websites (links, following pages, site maps, schema.org data, and a real
       browser for pages made by scripts). SAP SuccessFactors sites go through the general reader.
-      They are recognised, and the user is told that they are not supported yet.
 
 Checked against real boards on 2026-12-28: Ashby, Greenhouse and Lever (through the whole app), and
 SmartRecruiters (connector only). Lever EU was only checked for an unknown board.
 
 Known limitations:
 
-- Jobs come only from followed companies. Companies with their own job site are not covered.
+- Jobs come only from followed companies.
 - "Fits my preferences" compares stated facts and the words of the job title. "Product Manager" also
   finds "Product Marketing Manager". Target cities and industries are not used yet.
 - Requirements, years and education are read by rules, mostly for English postings, and can be missing.
@@ -126,11 +125,35 @@ Known limitations:
 - Nothing runs while the computer or Docker is off. Missed searches run once afterwards.
 - The time zone is taken from the browser at the first visit and can be changed on the Automation page.
 
-## Phase 6: Application automation
+## Phase 6: Application automation (done)
 
-- [ ] Answer bank
-- [ ] Form detection and filling with Playwright; pause for CAPTCHA and MFA
-- [ ] Submission only with a stored approval that matches the exact content; confirmation capture
+Changed on 2026-12-30 by the owner's decision: applications are checked and sent by the agent, **without a human
+approval step**, also for the resume. This replaces the approval rule of the original specification. The other rules
+stay: no invented facts, ask when an answer is missing or uncertain, stop at CAPTCHA and login codes, and call an
+application sent only when the website confirms it.
+
+- [x] Answer bank, with answers per country where that matters; suggestions for questions that are often asked
+- [x] Form reading and filling with Playwright: several pages, custom lists, questions that appear because of an answer
+- [x] Answers from profile, preferences and bank; written answers by Claude, checked by rules and by a second reading
+- [x] Checks before sending: job open, right page, not applied before, right person's resume, every answer certain,
+      page shows exactly what was entered; stored with the application
+- [x] Button pressed at most once; confirmation text, reference number and pictures are kept
+- [x] CAPTCHA or login code: the user is told at once and uses the open page inside the app; the agent then goes on
+- [x] Automatic applying: off by default, lowest score, limit per day and per company
+- [x] Status per application, emails and notifications, applying by hand with the details to copy, export and deletion
+
+Known limitations:
+
+- Tested with practice forms on the same machine. No application was sent to a real employer while building it.
+  Forms on Greenhouse, Lever and Ashby were opened and read only.
+- These platforms run a bot check when a form is sent. JobPilot does not hide that it is automated, so some
+  applications will be refused as spam or wait for the user. SmartRecruiters does not let automated browsers in at all.
+- Sites that need an account, such as Workday, many Oracle sites and Google, have to be finished by hand.
+- Files other than the resume, such as certificates or a cover letter file, are not supported.
+- Personal questions are answered only with "prefer not to say", if the form offers that.
+- Written answers need a Claude API key. Without one, the user is asked.
+- The page for a check stays open for 15 minutes. After that the application ends as not sent, or as unclear.
+- Two applications run at the same time.
 
 ## Phase 7: Application tracking
 
@@ -150,9 +173,10 @@ Known limitations:
 |---|---|---|
 | 1 | New user | Done |
 | 10 | Multi-user isolation | Profiles, preferences, resumes, sessions, followed companies and jobs; extended in each phase |
-| 11 | Profile modification | Versioning works; used by searches and scores; its effect on applications comes in Phase 6 |
+| 11 | Profile modification | Versioning works; used by searches and scores; applications use the version of the moment, and record its number |
 | 2 | Five companies, three roles | Done, in backend and browser tests |
 | 3 | Automatic search | Done, with a real scheduled run in the browser tests |
 | 4 to 6 | Matching, visa evidence, tailored resume | Done, see Phases 3 and 4 |
-| 7 and 8 | Applying with approval, tracking | Not started |
+| 7 | Applying | Done without an approval step, as the owner decided; with practice forms only |
+| 8 | Tracking | Status per application; history and notes come in Phase 7 |
 | 9 | Daily email | Done; live email provider not tried |

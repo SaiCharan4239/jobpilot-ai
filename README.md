@@ -1,17 +1,21 @@
 # JobPilot AI
 
 A multi-user assistant for job applications. The plan covers profile and resumes, job discovery,
-matching, visa research, tailored resumes, form filling with your approval, and tracking.
+matching, visa research, tailored resumes, applying, and tracking.
 
-**Status: Phases 1 to 5 of 9 are built.** You can create an account, upload resumes, maintain a
+**Status: Phases 1 to 6 of 9 are built.** You can create an account, upload resumes, maintain a
 versioned profile and job preferences, follow companies, and search their open jobs. Job boards on
 Greenhouse, Lever, Ashby, SmartRecruiters, Workday, Oracle and iCIMS, Google's job site and most other
 company websites are read on your schedule, and when you ask for it. Sites that do not allow
 automated reading are left alone, and the app says so. A daily
 email sums up what is new, and strong matches can be sent at once. Each job gets a match score
 with an explanation, a separate answer to whether you may apply, and evidence about visa sponsorship.
-For each job you choose between your resume as it is and a version tailored to the job, which is used only
-after you approve it. Nothing applies to jobs yet. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for what is done and what comes next, and
+For each job there is your resume as it is or a version tailored to the job.
+
+JobPilot also applies: press "Apply for me" on a job, or switch on automatic applying with a lowest score and a
+daily limit. It fills in the company's form, checks every answer and sends it without asking for approval. It
+stops and asks when an answer is missing or uncertain, or when the website wants to see a person, and it calls an
+application sent only when the website confirms it. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for what is done and what comes next, and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how it works.
 
 ## Run it with Docker
@@ -76,8 +80,9 @@ cd frontend && npm run typecheck && npm run lint && npm run test:e2e
 ```
 
 Backend tests create and drop the database `jobpilot_test`; browser tests use `jobpilot_e2e`. The
-database user needs `CREATEDB`. Browser tests need Chromium (`npx playwright install chromium`). The one
-backend test with a real browser runs when `BROWSER_PATH` names a Chromium.
+database user needs `CREATEDB`. Browser tests need Chromium (`npx playwright install chromium`). Backend
+tests with a real browser run when `BROWSER_PATH` names a Chromium (and `BROWSER_SANDBOX=false` as root).
+They fill in practice forms on this machine; the browser cannot reach any other address during tests.
 Tests use a fictional resume and invented jobs, and never call the Claude API, a real job platform or a register.
 
 ## API

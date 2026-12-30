@@ -213,7 +213,7 @@ def answer(
 ) -> bool:  # fmt: skip
     """Store the user's answers. Once nothing is open, the agent goes on: returns True."""
     app = get(db, user.id, application_id, lock=True)
-    if app.status not in AGAIN or not app.form:
+    if app.status != "needs_info" or not app.form:
         raise ApiError(409, "not_now", "This application does not wait for answers.")
     form = Form.model_validate(app.form)
     fields = {f.key: f for f in form.fields()}
@@ -309,7 +309,7 @@ def _details(db: Session, user: User, questions: list[QuestionOut]) -> list[tupl
 def read(db: Session, user: User, application_id: uuid.UUID) -> ApplicationOut:
     app = get(db, user.id, application_id)
     given = {k: Answer.model_validate(v) for k, v in (app.answers or {}).items()}
-    waiting = app.status in AGAIN
+    waiting = app.status == "needs_info"
     questions = []
     for f in Form.model_validate(app.form or {}).fields():
         a = given.get(f.key) or Answer()

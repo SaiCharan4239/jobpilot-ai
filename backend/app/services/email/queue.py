@@ -197,7 +197,7 @@ def queue_resume_alerts(now: datetime) -> None:
                 "alerts",
                 headline=headline,
                 intro="JobPilot suggests changes to your resume for this job. "
-                "Nothing is used until you approve it.",
+                "Approve or change them here.",
                 url=f"{get_settings().frontend_url}/jobs/{job.id}/resume",
             )
             asked = row.requested_at or row.created_at
