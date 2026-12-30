@@ -12,3 +12,7 @@ playwright-report/
 *.rdb
 .env.production
 backups/
+incoming/
+incoming.part/
+.installed
+backup.log

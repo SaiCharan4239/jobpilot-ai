@@ -72,7 +72,7 @@ class Visitor:
         except urllib.error.HTTPError as problem:
             answer = problem
         except urllib.error.URLError as problem:
-            if isinstance(problem.reason, (BrokenPipeError, ConnectionResetError)):
+            if isinstance(problem.reason, (BrokenPipeError, ConnectionResetError, ssl.SSLEOFError)):
                 return 413, {}, b""  # hung up in the middle of a large upload
             raise
         text = answer.read()

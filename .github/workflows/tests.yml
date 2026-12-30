@@ -79,7 +79,10 @@ jobs:
         with: { name: browser-tests, path: frontend/test-results, retention-days: 7 }
 
   production-files:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { machine: [ubuntu-latest, ubuntu-24.04-arm] }  # Oracle's free servers are ARM
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -87,3 +90,12 @@ jobs:
         run: |
           sudo fuser -k 80/tcp 443/tcp || true   # GitHub's machine has a web server of its own
           python3 deploy/try.py
+
+  # Started by hand, as it takes long: Actions, Tests, Run workflow.
+  move-to-a-server:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash deploy/try-move.sh

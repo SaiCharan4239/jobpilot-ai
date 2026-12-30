@@ -6,7 +6,7 @@ from sqlalchemy import delete, select
 
 from app.api.deps import SESSION_COOKIE, Auth, ClientIp, CurrentUser, Db
 from app.core.config import get_settings
-from app.core.errors import not_found
+from app.core.errors import ApiError, not_found
 from app.core.ratelimit import enforce
 from app.models import UserSession
 from app.schemas.auth import (
@@ -50,6 +50,8 @@ def _set_cookie(response: Response, token: str) -> None:
 def register(body: Registration, db: Db, ip: ClientIp, tasks: BackgroundTasks) -> Message:
     """The answer is the same whether or not the address already has an account."""
     _limit("register", ip, body.email)
+    if not get_settings().may_sign_up(body.email):
+        raise ApiError(403, "not_invited", "This site is by invitation. Ask its owner to add you.")
     token = service.register(db, body.email, body.password)
     if token:
         tasks.add_task(mail.send_verification, body.email, token)

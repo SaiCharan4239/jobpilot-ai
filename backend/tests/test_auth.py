@@ -34,6 +34,15 @@ def test_registration_needs_verification_before_login(outbox):
     assert post(c, "verify-email", token=token, password=PASSWORD).status_code == 400
 
 
+def test_only_invited_people_sign_up(outbox, monkeypatch):
+    monkeypatch.setattr(get_settings(), "invited_emails", "Ana@example.com, ben@example.com")
+    c = TestClient(app)
+    r = post(c, "register", email="eve@example.com", password=PASSWORD)
+    assert (r.status_code, r.json()["detail"]["code"]) == (403, "not_invited")
+    assert not outbox("eve@example.com")
+    assert post(c, "register", email=EMAIL, password=PASSWORD).status_code == 202
+
+
 def test_registering_an_existing_address_reveals_nothing(new_user, outbox):
     new_user(EMAIL)
     c = TestClient(app)

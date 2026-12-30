@@ -24,6 +24,8 @@ class Settings(BaseSettings):
 
     # Comma-separated Fernet keys. The first encrypts; all of them can decrypt (rotation).
     encryption_keys: SecretStr
+    # Comma-separated. If set, only these addresses can sign up. Existing accounts are not affected.
+    invited_emails: str = ""
     session_ttl_days: int = 14
     email_verification_ttl_hours: int = 48
     password_reset_ttl_minutes: int = 30
@@ -127,6 +129,10 @@ class Settings(BaseSettings):
             if "://jobpilot:jobpilot@" in self.database_url:
                 raise ValueError("DATABASE_URL needs a password of its own in production")
         return self
+
+    def may_sign_up(self, email: str) -> bool:
+        invited = {e.strip().lower() for e in self.invited_emails.split(",") if e.strip()}
+        return not invited or email.lower() in invited
 
     @property
     def cookie_secure(self) -> bool:
