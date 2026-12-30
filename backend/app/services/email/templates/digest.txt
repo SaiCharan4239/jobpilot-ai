@@ -19,6 +19,22 @@ See {{ more }} more: {{ jobs_url }}
 
 {% endif %}
 {% endif %}
+{% if applications.sent %}
+APPLICATIONS SENT
+{% for a in applications.sent %}
+* {{ a.name }}
+  {{ a.url }}
+{% endfor %}
+
+{% endif %}
+{% if applications.waiting %}
+APPLICATIONS WAITING FOR YOU
+{% for a in applications.waiting %}
+* {{ a.name }}: {{ a.message }}
+  {{ a.url }}
+{% endfor %}
+
+{% endif %}
 {% if resumes %}
 RESUMES WAITING FOR YOU
 {% for r in resumes %}

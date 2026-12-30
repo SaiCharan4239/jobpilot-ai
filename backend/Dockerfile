@@ -19,7 +19,7 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
 RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
   && playwright install --with-deps --only-shell chromium && rm -rf /var/lib/apt/lists/*
 USER app
-CMD ["celery", "-A", "app.worker.main", "worker", "--pool", "threads", "--concurrency", "6"]
+CMD ["celery", "-A", "app.worker.main", "worker", "--pool", "threads", "--concurrency", "8"]
 
 FROM base AS web
 USER app

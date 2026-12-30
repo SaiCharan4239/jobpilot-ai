@@ -1,0 +1,14 @@
+{% import "parts.txt" as ui %}
+{{ headline }}
+
+{{ intro }}
+
+{% for a in applications %}
+* {{ a.name }}
+  {{ a.message }}
+  {{ a.url }}
+
+{% endfor %}
+Your applications: {{ url }}
+
+{{ ui.footer(app, base, unsubscribe_url) }}

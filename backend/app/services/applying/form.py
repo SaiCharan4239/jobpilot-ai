@@ -14,8 +14,8 @@ from pathlib import Path
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Frame, Locator, Page
 
-from app.schemas.applying import Answer, FormField, Value
 from app.browser.page import BrowserError, follow_link, settle
+from app.schemas.applying import Answer, FormField, Value
 from app.services.applying.questions import classify
 
 _READER = (Path(__file__).parent / "reader.js").read_text()
@@ -201,7 +201,9 @@ def read(page: Page) -> PageForm | None:
         except PlaywrightError:
             texts = []
         _close(form, control)
-        texts = [t for t in dict.fromkeys(texts) if t and not re.match(r"no (options|results)", t, re.I)]
+        texts = [
+            t for t in dict.fromkeys(texts) if t and not re.match(r"no (options|results)", t, re.I)
+        ]
         if texts:
             control.field.options = texts[:MAX_OPTIONS]
         else:
@@ -226,7 +228,8 @@ def find(page: Page) -> PageForm:
         form = look(page)
         if form and form.password:
             raise BrowserError(
-                "This company wants you to create an account and log in, so you apply there yourself."
+                "This company wants you to create an account and log in, "
+                "so you apply there yourself."
             )
         if form and form.controls and (form.submit or form.next):
             return form
@@ -442,7 +445,12 @@ def fill(
         present = {f.key for c in form.controls if (f := match(fields, names, c))}
         for f in fields:
             given = answers.get(f.key)
-            if given and given.file and f.key not in present and given.file.name not in _texts(page):
+            if (
+                given
+                and given.file
+                and f.key not in present
+                and given.file.name not in _texts(page)
+            ):
                 problems[f.key] = "The page did not take the file."
         if not pending or attempt:
             break

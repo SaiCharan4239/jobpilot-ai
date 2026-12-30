@@ -76,8 +76,16 @@ def test_every_data_route_requires_login():
     for path, operations in app.openapi()["paths"].items():
         if path in public:
             continue
-        url = path.replace("{version_no}", "1")
-        for name in ("resume_id", "session_id", "company_id", "job_id", "schedule_id"):
+        url = path.replace("{version_no}", "1").replace("{name}", "filled")
+        for name in (
+            "resume_id",
+            "session_id",
+            "company_id",
+            "job_id",
+            "schedule_id",
+            "application_id",
+            "answer_id",
+        ):
             url = url.replace(f"{{{name}}}", "00000000-0000-0000-0000-000000000000")
         for method in operations:
             r = anonymous.request(method.upper(), url, json={})

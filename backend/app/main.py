@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from app.api import (
     account,
+    applying,
     auth,
     automation,
     discovery,
@@ -24,7 +25,7 @@ settings = get_settings()
 
 app = FastAPI(
     title=f"{settings.app_name} API",
-    version="0.5.0",
+    version="0.6.0",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
     redoc_url=None,
@@ -79,7 +80,17 @@ def health(db: Db) -> dict[str, str]:
     return {"status": "ok"}
 
 
-for module in (auth, profile, resumes, tailoring, automation, notifications, emails, account):
+for module in (
+    auth,
+    profile,
+    resumes,
+    tailoring,
+    applying,
+    automation,
+    notifications,
+    emails,
+    account,
+):
     api.include_router(module.router)
 for router in (discovery.companies, discovery.jobs, discovery.runs, discovery.visa):
     api.include_router(router)

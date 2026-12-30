@@ -15,6 +15,8 @@ from app.models import (
     Schedule,
     UserSession,
 )
+from app.services.applying import agent, automatic
+from app.services.applying import service as applying
 from app.services.automation import heartbeat, schedules
 from app.services.discovery import companies, runs
 from app.services.email import queue
@@ -85,8 +87,22 @@ def search(run_id: str) -> None:
             title = "Some companies could not be checked"
             notify(db, user_id, "search", f"search:{run_id}", title, "/companies", names)
         db.commit()
+    apply_automatically.run(str(user_id))
     log.info("Search %s finished, %d failed companies", run_id, len(failed))
     _send_due()
+
+
+@app.task(name="apply_waiting")
+def apply_waiting() -> None:
+    """Work through the queue while a browser is free."""
+    while application_id := applying.claim():
+        agent.run(application_id)
+
+
+@app.task(name="apply_automatically")
+def apply_automatically(user_id: str) -> None:
+    if automatic.apply_for(uuid.UUID(user_id)):
+        dispatch(apply_waiting, here=False)
 
 
 @app.task(name="send_email")
@@ -109,6 +125,11 @@ def tick() -> None:
         dispatch(search, str(run_id))
     queue.queue_due_digests(now)
     queue.queue_resume_alerts(now)
+    queue.queue_application_alerts(now)
+    for user_id in automatic.due(now):
+        automatic.apply_for(user_id, now)
+    if applying.is_waiting():
+        dispatch(apply_waiting, here=False)
     _send_due()
 
 

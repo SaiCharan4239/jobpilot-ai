@@ -42,13 +42,10 @@ class FormField(Strict):
 
 class FormPage(Strict):
     fields: list[FormField] = []
-    has_next: bool = False
 
 
 class Form(Strict):
     pages: list[FormPage] = []
-    # The site checks for automated visitors, so the user presses the last button.
-    protected: bool = False
 
     def fields(self) -> list[FormField]:
         return [f for page in self.pages for f in page.fields]
@@ -58,13 +55,14 @@ class StoredFile(Strict):
     key: str
     name: str
     type: str
-    sha256: str
 
 
 class Answer(Strict):
     value: Value = None
-    source: Literal["profile", "preferences", "resume", "bank", "draft", "you"] | None = None
-    # Prepared, but not certain. The user has to look at it before it can be used.
+    source: Literal["profile", "preferences", "resume", "bank", "draft", "rule", "you"] | None = (
+        None
+    )
+    # Likely, but not certain. It is never sent before the user has looked at it.
     check: bool = False
     note: str | None = None
     file: StoredFile | None = None
@@ -73,10 +71,21 @@ class Answer(Strict):
         return self.file is None and self.value in (None, "", [], False)
 
 
+class Check(Strict):
+    """Something the agent made sure of before it sent an application."""
+
+    label: str
+    ok: bool
+    detail: str | None = None
+
+
 class JobSnapshot(Strict):
+    """The job as it was when the user applied."""
+
     title: str
     company: str
     locations: list[str]
+    countries: list[str]
     description: str | None
     url: str
     score: int | None
@@ -88,7 +97,7 @@ class ResumeUsed(Strict):
     resume_id: uuid.UUID | None
     title: str
     version_no: int
-    filename: str
+    tailored: bool
 
 
 class Confirmation(Strict):
@@ -98,35 +107,27 @@ class Confirmation(Strict):
 
 
 ApplicationStatus = Literal[
-    "preparing",
-    "needs_info",
-    "ready",
-    "submitting",
-    "needs_you",
-    "unclear",
+    "queued",  # waiting for its turn
+    "running",
+    "needs_info",  # the user has to answer questions
+    "needs_you",  # the website checks for a person, and its page is open for the user
+    "by_hand",  # the agent cannot apply there
+    "unclear",  # sent, but the website did not say what became of it
     "submitted",
     "failed",
     "cancelled",
 ]
 
 
-class AnswerOut(Strict):
-    value: Value
-    source: str | None
-    check: bool
-    note: str | None
-    filename: str | None
-
-
 class QuestionOut(Strict):
     field: FormField
-    answer: AnswerOut
-    missing: bool
+    value: Value
+    source: str | None
+    note: str | None
+    filename: str | None
+    # The user has to answer this, or look at the answer, before the agent can go on.
+    open: bool
     can_save: bool = Field(description="Whether the answer may go to the answer bank")
-
-
-class PageOut(Strict):
-    questions: list[QuestionOut]
 
 
 class ApplicationSummary(Strict):
@@ -136,47 +137,38 @@ class ApplicationSummary(Strict):
     company: str
     locations: list[str]
     status: ApplicationStatus
+    automatic: bool
     message: str | None
-    missing: int
+    open_questions: int
     submitted_at: datetime | None
     confirmed_by: Literal["website", "user"] | None
     updated_at: datetime
 
 
 class ApplicationOut(ApplicationSummary):
-    revision: int
-    # Stands for everything that is shown. An approval has to name it.
-    content_hash: str
     url: str
     platform: str | None
     job: JobSnapshot
     job_closed: bool
-    pages: list[PageOut]
-    more_pages: bool
-    protected: bool
+    questions: list[QuestionOut]
+    checks: list[Check]
     resume: ResumeUsed | None
-    resume_approved: bool
+    resume_filename: str | None
     confirmation: Confirmation | None
     has_filled_picture: bool
     has_confirmation_picture: bool
-    # For finishing the form by hand.
+    # For applying by hand: label and value.
     details: list[tuple[str, str]]
-    browser_running: bool
 
 
 class AnswerIn(Strict):
-    key: str
+    key: Annotated[str, StringConstraints(max_length=40)]
     value: Value
     save: bool = False  # to the answer bank
 
 
 class AnswersIn(Strict):
-    revision: int
     answers: Annotated[list[AnswerIn], Field(min_length=1, max_length=200)]
-
-
-class ApproveApplication(Strict):
-    content_hash: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
 
 class OutcomeIn(Strict):
@@ -187,13 +179,27 @@ class LiveEvent(Strict):
     kind: Literal["click", "text", "key", "scroll"]
     x: Annotated[float, Field(ge=0, le=1)] = 0  # share of the width
     y: Annotated[float, Field(ge=0, le=1)] = 0
-    text: Annotated[str, StringConstraints(max_length=500)] = ""
+    text: Annotated[str, StringConstraints(max_length=500, strip_whitespace=False)] = ""
     key: Literal["Enter", "Tab", "Backspace", "Escape", "ArrowUp", "ArrowDown"] | None = None
     delta: Annotated[float, Field(ge=-2000, le=2000)] = 0
 
 
 class LiveEvents(Strict):
     events: Annotated[list[LiveEvent], Field(min_length=1, max_length=50)]
+
+
+class ApplySettingsIn(Strict):
+    automatic: bool
+    min_score: Annotated[int, Field(ge=50, le=100)]
+    daily_limit: Annotated[int, Field(ge=1, le=50)]
+    tailor: bool
+    accept_statements: bool
+    decline_personal: bool
+
+
+class ApplySettingsOut(ApplySettingsIn):
+    sent_today: int
+    worker_running: bool
 
 
 class SavedAnswerIn(Strict):

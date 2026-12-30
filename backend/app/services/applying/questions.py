@@ -15,7 +15,10 @@ _TOPICS: list[tuple[str, str]] = [
     ("preferred_name", r"preferred name|name .*(prefer|like us to (call|use))|nickname"),
     ("full_name", r"^((your|legal|full|candidate) )*name$"),
     ("email", r"\be ?mail\b"),
-    ("phone", r"^((your|mobile|cell|contact) )*(phone|mobile|telephone|telefon|handy)( number| no)?\b"),
+    (
+        "phone",
+        r"^((your|mobile|cell|contact) )*(phone|mobile|telephone|telefon|handy)( number| no)?\b",
+    ),
     ("linkedin", r"\blinkedin\b"),
     ("github", r"\bgit ?hub\b"),
     ("portfolio", r"\bportfolio\b|(personal|other) (web ?site|site)|^web ?site"),
@@ -33,12 +36,27 @@ _TOPICS: list[tuple[str, str]] = [
         r"availability date",
     ),
     ("relocation", r"\brelocat|willing to move"),
-    ("how_heard", r"how did you (hear|find|learn)|hear(d)? about (us|this)|where did you (hear|find)"),
-    ("years_experience", r"^(total )?(how many )?years of (professional |work |relevant )?experience( do you have)?$"),
+    (
+        "how_heard",
+        r"how did you (hear|find|learn)|hear(d)? about (us|this)|where did you (hear|find)",
+    ),
+    (
+        "years_experience",
+        r"^(total )?(how many )?years of (professional |work |relevant )?experience"
+        r"( do you have)?$",
+    ),
     ("current_company", r"^(current|present|most recent) (company|employer)"),
     ("current_title", r"^(current|present|most recent) (job )?(title|role|position)"),
-    ("country", r"^country( of residence)?$|(current )?country of residence|(which|what) country (do|are) you .*(live|reside|based|located)"),
-    ("location", r"^((your|current|home) )*(location|city)\b|where are you (currently )?(based|located|living)"),
+    (
+        "country",
+        r"^country( of residence)?$|(current )?country of residence|"
+        r"(which|what) country (do|are) you .*(live|reside|based|located)",
+    ),
+    (
+        "location",
+        r"^((your|current|home) )*(location|city)\b|"
+        r"where are you (currently )?(based|located|living)|(which|what) city (do|are) you",
+    ),
     ("nationality", r"\bnationality|citizenship"),
 ]
 TOPICS = [(topic, re.compile(rule, re.I)) for topic, rule in _TOPICS]
@@ -94,15 +112,15 @@ def topic_of(label: str) -> str | None:
 def classify(field: FormField, name: str = "") -> FormField:
     label = field.label
     topic = topic_of(label)
-    long_text = field.kind in ("text", "textarea") and (
-        field.kind == "textarea" or len(label) > 60
-    )
+    long_text = field.kind in ("text", "textarea") and (field.kind == "textarea" or len(label) > 60)
     if topic and field.kind == "file" and topic not in ("resume", "cover_letter", "portfolio"):
         topic = None
     if topic == "resume" and field.kind not in ("file", "textarea"):
         topic = None
     personal = bool(
-        _PERSONAL.search(label) or field.kind == "checkbox" or _CONSENT.search(label)
+        _PERSONAL.search(label)
+        or field.kind == "checkbox"
+        or _CONSENT.search(label)
         or _SECRET.search(label)
         or re.search(r"^eeo|gender|ethnic|veteran|disabil|^race$|pronoun|consent", name, re.I)
     )

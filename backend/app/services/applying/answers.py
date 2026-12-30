@@ -1,7 +1,7 @@
 """Find answers in what the user has stated: the profile, the preferences and the answer bank.
 
-Nothing is guessed. What is not known stays empty, and the user is asked. What is likely but not
-certain is prepared and marked, and the user has to look at it.
+Nothing is guessed. What is not known stays empty. What is likely but not certain is marked, and
+is never sent before the user has looked at it.
 """
 
 import hashlib
@@ -90,7 +90,9 @@ def fits(f: FormField, value: Value) -> Value:
         hits = [by_text.get(normal(str(i))) for i in items]
         if f.topic == "country" and hits == [None]:
             wanted = str(items[0])
-            hits = [o for o in f.options if normal(re.sub(r"\(.*?\)|\+\d+", "", o)) == normal(wanted)]
+            hits = [
+                o for o in f.options if normal(re.sub(r"\(.*?\)|\+\d+", "", o)) == normal(wanted)
+            ]
         if None in hits or not hits:
             return None
         if f.kind == "multi":
@@ -122,7 +124,9 @@ def _work_permission(f: FormField, known: Known) -> Answer | None:
     needs = w.requires_sponsorship
     place = country_name(where[0])
     result: bool | None = None
-    both = re.search(r"sponsor", f.label, re.I) and re.search(r"authori|eligible|right to", f.label, re.I)
+    both = re.search(r"sponsor", f.label, re.I) and re.search(
+        r"authori|eligible|right to", f.label, re.I
+    )
     if both:
         # "Can you work there without sponsorship?" and the like: too easy to read wrongly.
         return None
@@ -166,7 +170,11 @@ def _from_profile(f: FormField, known: Known) -> tuple[Value, str] | None:
         return value, "profile"
     if f.topic == "years_experience" and p.total_experience_years is not None:
         return f"{p.total_experience_years:g}", "profile"
-    if f.topic == "relocation" and prefs.open_to_relocation is not None and not countries_in(f.label):
+    if (
+        f.topic == "relocation"
+        and prefs.open_to_relocation is not None
+        and not countries_in(f.label)
+    ):
         return _yes_no(f, prefs.open_to_relocation), "preferences"
     return None
 
@@ -220,7 +228,9 @@ def find(f: FormField, known: Known) -> Answer:
 
 
 def can_save(f: FormField) -> bool:
-    return not f.personal_choice and f.kind not in ("file", "checkbox") and f.topic not in FROM_PROFILE
+    return (
+        not f.personal_choice and f.kind not in ("file", "checkbox") and f.topic not in FROM_PROFILE
+    )
 
 
 def save(db: Session, user_id: uuid.UUID, f: FormField, value: Value, known: Known) -> None:

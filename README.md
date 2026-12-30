@@ -57,7 +57,7 @@ uv run uvicorn app.main:app --reload --no-proxy-headers
 
 # Automatic searches and emails, in another terminal
 cd backend
-uv run celery -A app.worker.main worker --beat --pool threads --concurrency 6
+uv run celery -A app.worker.main worker --beat --pool threads --concurrency 8
 
 # Web app, on port 3000, in another terminal
 cd frontend

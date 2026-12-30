@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models import (
+    Application,
     CompanySource,
     DiscoveryRun,
     EmailPreferences,
@@ -22,6 +23,7 @@ from app.models import (
     UserCompany,
     UserPreferences,
 )
+from app.services.applying.states import WAITING, name_of
 from app.services.automation.times import zone
 from app.services.discovery.jobs import arrived_at, matches_preferences, open_jobs_of
 from app.services.email.render import card, country, render
@@ -131,6 +133,31 @@ def _resumes(db: Session, user_id: uuid.UUID) -> list[dict]:
     ]
 
 
+def _applications(db: Session, user_id: uuid.UUID, since: datetime) -> dict:
+    """What was sent since the last summary, and what waits for the user."""
+    base = get_settings().frontend_url
+    mine = select(Application).where(Application.user_id == user_id)
+    sent = db.scalars(
+        mine.where(Application.submitted_at > since).order_by(Application.submitted_at).limit(20)
+    )
+    waiting = db.scalars(
+        mine.where(Application.status.in_(WAITING))
+        .order_by(Application.updated_at.desc())
+        .limit(10)
+    )
+    return {
+        "sent": [{"name": name_of(a), "url": f"{base}/applications/{a.id}"} for a in sent],
+        "waiting": [
+            {
+                "name": name_of(a),
+                "message": a.message or "",
+                "url": f"{base}/applications/{a.id}",
+            }
+            for a in waiting
+        ],
+    }
+
+
 def _search_status(db: Session, user_id: uuid.UUID, since: datetime) -> str:
     """How the search is doing. It says that all is well only when that is so."""
     sources = db.execute(
@@ -226,6 +253,9 @@ def build(db: Session, user_id: uuid.UUID, now: datetime) -> Email:
         more=max(0, len(found) - TOP),
         jobs_url=f"{s.frontend_url}/jobs?preferred=true",
         resumes=_resumes(db, user_id) if prefs.include_resumes else [],
+        applications=_applications(db, user_id, since)
+        if prefs.include_applications
+        else {"sent": [], "waiting": []},
         by_company=_top_counts(Counter(f.name for _, f, _ in found)),
         by_country=_top_counts(Counter(country(c) for j, _, _ in found for c in j.countries)),
         closed=_closed(db, user_id, since, now),

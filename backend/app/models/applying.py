@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -34,6 +35,30 @@ class SavedAnswer(IdMixin, TimestampMixin, Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class ApplySettings(IdMixin, TimestampMixin, Base):
+    """How far the agent may go by itself. Automatic applying is off until the user turns it on."""
+
+    __tablename__ = "apply_settings"
+    __table_args__ = (
+        CheckConstraint("min_score BETWEEN 50 AND 100", name="min_score"),
+        CheckConstraint("daily_limit BETWEEN 1 AND 50", name="daily_limit"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True
+    )
+    automatic: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    min_score: Mapped[int] = mapped_column(Integer, default=80, server_default="80")
+    daily_limit: Mapped[int] = mapped_column(Integer, default=5, server_default="5")
+    # Make a resume for each job from the main one, unless one was chosen for the job already.
+    tailor: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # Tick required statements, such as "I have read the privacy notice", in the user's name.
+    accept_statements: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Answer required questions on origin, health and so on with "prefer not to say".
+    decline_personal: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Application(IdMixin, TimestampMixin, Base):
     """One application of one user. What was sent stays as it was, whatever changes later."""
 
@@ -42,15 +67,16 @@ class Application(IdMixin, TimestampMixin, Base):
         UniqueConstraint("user_id", "job_id"),
         Index("ix_applications_user_id_status", "user_id", "status"),
         Index(
-            "ix_applications_running",
+            "ix_applications_working",
             "requested_at",
-            postgresql_where=text("status IN ('preparing', 'submitting', 'needs_you')"),
+            postgresql_where=text("status IN ('queued', 'running', 'needs_you')"),
         ),
         CheckConstraint(
-            "status IN ('preparing', 'needs_info', 'ready', 'submitting', 'needs_you', "
-            "'unclear', 'submitted', 'failed', 'cancelled')",
+            "status IN ('queued', 'running', 'needs_info', 'needs_you', 'by_hand', 'unclear', "
+            "'submitted', 'failed', 'cancelled')",
             name="status",
         ),
+        CheckConstraint("trigger IN ('user', 'automatic')", name="trigger"),
         CheckConstraint("confirmed_by IN ('website', 'user')", name="confirmed_by"),
         CheckConstraint(
             "(status = 'submitted') = (submitted_at IS NOT NULL AND confirmed_by IS NOT NULL)",
@@ -62,34 +88,38 @@ class Application(IdMixin, TimestampMixin, Base):
     job_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("jobs.id", ondelete="SET NULL"), index=True
     )
-    status: Mapped[str] = mapped_column(String(12), default="preparing")
+    status: Mapped[str] = mapped_column(String(12), default="queued")
+    trigger: Mapped[str] = mapped_column(String(10), default="user")
     # Why the application is where it is, in words for the user.
     message: Mapped[str | None] = mapped_column(String(500))
-    # Raised with every change of the form or an answer.
-    revision: Mapped[int] = mapped_column(Integer, default=1)
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # The worker renews this while it works. After it, the worker has died.
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set once the user got an email about the present state.
+    alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     url: Mapped[str] = mapped_column(String(1000))
     platform: Mapped[str | None] = mapped_column(String(30))
-    form: Mapped[dict] = mapped_column(EncryptedJSON)  # schemas.applying.Form
-    answers: Mapped[dict] = mapped_column(EncryptedJSON)  # field key to schemas.applying.Answer
     snapshot: Mapped[dict] = mapped_column(EncryptedJSON)  # schemas.applying.JobSnapshot
-    profile_version_no: Mapped[int] = mapped_column(Integer)
+    form: Mapped[dict | None] = mapped_column(EncryptedJSON)  # schemas.applying.Form
+    answers: Mapped[dict | None] = mapped_column(EncryptedJSON)  # key to schemas.applying.Answer
+    checks: Mapped[list | None] = mapped_column(EncryptedJSON)  # of schemas.applying.Check
+    profile_version_no: Mapped[int | None] = mapped_column(Integer)
     resume_version_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("resume_versions.id", ondelete="SET NULL"), index=True
     )
-    # The file as it was approved, kept even if the resume is deleted. {key, name, type, sha256}
+    # The file as it was sent, kept even if the resume is deleted: schemas.applying.StoredFile
     resume_file: Mapped[dict | None] = mapped_column(EncryptedJSON)
     # Stored pictures of the filled form and of the confirmation: {filled, confirmation}
-    pictures: Mapped[dict] = mapped_column(EncryptedJSON)
+    pictures: Mapped[dict | None] = mapped_column(EncryptedJSON)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     confirmed_by: Mapped[str | None] = mapped_column(String(10))
     confirmation: Mapped[dict | None] = mapped_column(EncryptedJSON)  # {text, url, reference}
 
 
-class ApplicationApproval(IdMixin, CreatedMixin, Base):
-    """The user's approval of one exact application. It allows one attempt."""
+class ApplicationAttempt(IdMixin, CreatedMixin, Base):
+    """One run of the agent, and exactly what it was about to send."""
 
-    __tablename__ = "approvals"
+    __tablename__ = "application_attempts"
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
@@ -97,8 +127,7 @@ class ApplicationApproval(IdMixin, CreatedMixin, Base):
     application_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("applications.id", ondelete="CASCADE"), index=True
     )
-    content_hash: Mapped[str] = mapped_column(String(64))
-    content: Mapped[dict] = mapped_column(EncryptedJSON)  # everything that was approved
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    content: Mapped[dict | None] = mapped_column(EncryptedJSON)  # answers by question, and checks
     # Set and committed before the button is pressed, so that it is never pressed twice.
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    outcome: Mapped[str | None] = mapped_column(String(12))  # the status it ended with

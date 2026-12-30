@@ -3,11 +3,11 @@
 import logging
 import threading
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from urllib.parse import urljoin, urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import Page, Route, sync_playwright
+from playwright.sync_api import Page, sync_playwright
 
 from app.browser.guard import Guard
 from app.core.config import get_settings
@@ -15,7 +15,8 @@ from app.core.config import get_settings
 log = logging.getLogger(__name__)
 SIZE = {"width": 1100, "height": 900}
 NAVIGATION_MS = 45_000
-_at_once = threading.BoundedSemaphore(2)  # each browser takes a few hundred megabytes
+# Each browser takes a few hundred megabytes. Applications are limited where they are started.
+_reading = threading.BoundedSemaphore(2)
 
 
 class BrowserError(Exception):
@@ -29,9 +30,9 @@ def web_address(url: str) -> bool:
 
 
 @contextmanager
-def open_page() -> Iterator[Page]:
+def open_page(reading: bool = True) -> Iterator[Page]:
     s = get_settings()
-    with _at_once, Guard() as guard, sync_playwright() as playwright:
+    with _reading if reading else nullcontext(), Guard() as guard, sync_playwright() as playwright:
         try:
             browser = playwright.chromium.launch(
                 executable_path=s.browser_path or None,
@@ -85,21 +86,3 @@ def settle(page: Page, most: int = 6_000) -> None:
 
 def follow_link(page: Page, href: str) -> None:
     visit(page, urljoin(page.url, href))
-
-
-def keep_inside(page: Page) -> None:
-    """From here on the page may load only more of itself: scripts, styles and fonts.
-
-    Used to look at the next page of a form before the user approved anything. Whatever could
-    carry answers away is refused, and so is leaving the page.
-    """
-
-    def decide(route: Route) -> None:
-        request = route.request
-        if request.method == "GET" and request.resource_type in ("script", "stylesheet", "font"):
-            route.continue_()
-        else:
-            route.abort()
-
-    page.context.route("**/*", decide)
-    page.context.route_web_socket("**/*", lambda ws: ws.close())

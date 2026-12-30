@@ -11,6 +11,9 @@ from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from app.models import (
+    Application,
+    ApplicationAttempt,
+    ApplySettings,
     AuditLog,
     DiscoveryRun,
     EmailDelivery,
@@ -18,6 +21,7 @@ from app.models import (
     EmailSchedule,
     Job,
     Notification,
+    SavedAnswer,
     Schedule,
     ShortlistedJob,
     User,
@@ -76,6 +80,17 @@ def export(db: Session, user: User) -> bytes:
                     "versions": versions,
                 }
             )
+        applications = []
+        for row in _own(db, Application, user.id):
+            files = {}
+            if row.resume_file:
+                files["resume"] = (row.resume_file["key"], row.resume_file["name"])
+            for name, key in (row.pictures or {}).items():
+                files[name] = (key, f"{name}.jpg")
+            for key, name in files.values():
+                archive.writestr(f"applications/{row.id}/{name}", get_store().load(key))
+            plain = _plain(row) | {"resume_file": None, "pictures": None}
+            applications.append(plain | {"files": [name for _, name in files.values()]})
         data = {
             "account": {"email": user.email, "created_at": user.created_at},
             "profile": profile.profile.model_dump(mode="json"),
@@ -117,6 +132,10 @@ def export(db: Session, user: User) -> bytes:
                     .where(ShortlistedJob.user_id == user.id)
                 )
             ],
+            "applications": applications,
+            "application_attempts": [_plain(row) for row in _own(db, ApplicationAttempt, user.id)],
+            "application_settings": [_plain(row) for row in _own(db, ApplySettings, user.id)],
+            "saved_answers": [_plain(row) for row in _own(db, SavedAnswer, user.id)],
             "timezone": user.timezone,
             "automation": [_plain(row) for row in _own(db, Schedule, user.id)],
             "searches": [_plain(row) for row in _own(db, DiscoveryRun, user.id)],
