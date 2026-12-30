@@ -20,15 +20,18 @@ from app.api import (
 )
 from app.api.deps import Db
 from app.core.config import get_settings
+from app.core.limits import BodyLimit
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 settings = get_settings()
+production = settings.environment == "production"
 
 app = FastAPI(
     title=f"{settings.app_name} API",
-    version="0.8.0",
-    docs_url="/api/docs",
-    openapi_url="/api/openapi.json",
+    version="1.0.0",
+    # The documentation is for developers. In production it only helps strangers.
+    docs_url=None if production else "/api/docs",
+    openapi_url=None if production else "/api/openapi.json",
     redoc_url=None,
 )
 
@@ -48,6 +51,10 @@ async def guard(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers.setdefault("Cache-Control", "no-store")
     return response
+
+
+# Outermost, so that nothing reads a body before it is measured. The rest is room for the form.
+app.add_middleware(BodyLimit, most=settings.resume_max_bytes + 1024 * 1024)
 
 
 @app.exception_handler(RequestValidationError)

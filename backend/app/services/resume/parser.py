@@ -7,8 +7,9 @@ from app.ai import claude
 from app.core.config import get_settings
 from app.schemas.resume import ExtraSection, ResumeContent
 from app.services.resume import basic_parser, claude_parser
-from app.services.resume.extract import Extracted, extract
+from app.services.resume.extract import Extracted
 from app.services.resume.grounding import ground
+from app.services.resume.isolated import read_file
 from app.services.resume.sections import divide, style_of
 
 log = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ def _extra_sections(source: Extracted) -> list[ExtraSection]:
 
 
 def parse_resume(data: bytes, content_type: str) -> ParseResult:
-    source = extract(data, content_type)
+    source = read_file(data, content_type)
     notes: list[str] = []
     settings = get_settings()
     if settings.anthropic_api_key:

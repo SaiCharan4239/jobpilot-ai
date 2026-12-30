@@ -189,20 +189,35 @@ Known limitations:
 - Dates are those of the time zone in the automation settings.
 - Everything is calculated when the page opens. 2,000 applications take well under a second.
 
-## Phase 9: Testing and deployment
+## Phase 9: Testing and deployment (done, not online)
 
-- [ ] All 11 acceptance scenarios end to end; security review; production deployment
+- [x] Security review with tests, and the fixes it asked for; see [SECURITY.md](SECURITY.md)
+- [x] All acceptance scenarios covered by tests (below)
+- [x] Production setup for one server: HTTPS, separate networks, limits, health checks, backup and restore
+- [x] The production setup is started and used by a script, `deploy/try.py`
+- [x] Tests on GitHub for every change; deployment guide
+
+Known limitations:
+
+- Nothing is online. The setup was tried at `https://localhost`, not on a rented server with a real domain.
+- Never tried live, for lack of accounts: the Claude API, Resend, SES, SendGrid, and sending to a real employer.
+- The security review was not done by an independent person.
+- One server. Load tests with many users were not done.
 
 ## Acceptance scenarios
 
-| # | Scenario | State |
-|---|---|---|
-| 1 | New user | Done |
-| 10 | Multi-user isolation | Profiles, preferences, resumes, sessions, followed companies and jobs; extended in each phase |
-| 11 | Profile modification | Versioning works; used by searches and scores; applications use the version of the moment, and record its number |
-| 2 | Five companies, three roles | Done, in backend and browser tests |
-| 3 | Automatic search | Done, with a real scheduled run in the browser tests |
-| 4 to 6 | Matching, visa evidence, tailored resume | Done, see Phases 3 and 4 |
-| 7 | Applying | Done without an approval step, as the owner decided; with practice forms only |
-| 8 | Tracking | Done |
-| 9 | Daily email | Done; live email provider not tried |
+"Browser" tests are in `frontend/e2e`, "server" tests in `backend/tests`. All use invented people, jobs and forms.
+
+| # | Scenario | State | Tests |
+|---|---|---|---|
+| 1 | New user: sign up, resume, profile | Done | Browser: `foundation` |
+| 2 | Five companies, three roles | Done | Browser: `discovery` |
+| 3 | Automatic search | Done, with a real scheduled run | Browser: `automation`; server: `test_automation` |
+| 4 | Matching is explained | Done | Browser: `discovery`; server: `test_matching` |
+| 5 | Visa evidence | Done | Browser: `discovery`; server: `test_matching` |
+| 6 | Tailored resume | Done; wording by Claude only against a stand-in | Browser: `tailoring`; server: `test_tailoring` |
+| 7 | Filling an application, asking for what is missing | Done, with practice forms only | Browser: `applying`; server: `test_applying` |
+| 8 | Sending | Changed by the owner: sent **without approval** after the checks; practice forms only | Browser: `applying`; server: `test_applying` |
+| 9 | Daily email with and without new jobs | Done; email providers not tried live | Browser: `automation`; server: `test_automation` |
+| 10 | Several users, separate data | Done, for every route | Browser: `foundation`; server: `test_security`, `test_isolation` |
+| 11 | Profile change: new scores, sent applications stay as they were | Done | Browser: `foundation`; server: `test_matching`, `test_applying` |

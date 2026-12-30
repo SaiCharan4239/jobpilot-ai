@@ -1,7 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { signUp, uniqueEmail } from "./helpers";
+import { signUp, uniqueEmail, test } from "./helpers";
 
 const job = (id: string, title: string) => ({
   id,

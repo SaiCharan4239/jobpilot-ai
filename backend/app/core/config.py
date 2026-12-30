@@ -122,6 +122,10 @@ class Settings(BaseSettings):
             if self.trusted_proxy_hops < 1:
                 # Otherwise all visitors would share one address, and one rate limit.
                 raise ValueError("TRUSTED_PROXY_HOPS must be at least 1 in production")
+            if self.tasks_eager or not self.browser_sandbox:
+                raise ValueError("TASKS_EAGER and BROWSER_SANDBOX=false are for tests only")
+            if "://jobpilot:jobpilot@" in self.database_url:
+                raise ValueError("DATABASE_URL needs a password of its own in production")
         return self
 
     @property

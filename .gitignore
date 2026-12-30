@@ -10,3 +10,5 @@ node_modules/
 test-results/
 playwright-report/
 *.rdb
+.env.production
+backups/

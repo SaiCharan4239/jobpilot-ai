@@ -1,0 +1,160 @@
+# Production on one server. See DEPLOYMENT.md. Run it through deploy/compose.sh, which adds the
+# settings of .env.production. Only Caddy is reachable from outside, on ports 80 and 443.
+name: jobpilot-production
+
+x-service: &service
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+x-backend: &backend
+  <<: *service
+  build:
+    context: ./backend
+    target: web
+  env_file: ${ENV_FILE:-.env.production}
+  environment: &backend-environment
+    ENVIRONMENT: production
+    FRONTEND_URL: https://${DOMAIN:?Set DOMAIN in .env.production}
+    TRUSTED_PROXY_HOPS: "1"
+    DATABASE_URL: postgresql+psycopg://jobpilot:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/jobpilot
+    REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}@redis:6379/0
+    STORAGE_LOCAL_PATH: /data/storage
+    EMBEDDING_MODEL_PATH: /data/models
+  volumes:
+    - files:/data
+  networks: [app, data]
+  cap_drop: [ALL]
+  init: true
+  mem_limit: 1g
+
+services:
+  # Gets and renews the HTTPS certificate by itself.
+  caddy:
+    <<: *service
+    image: caddy:2-alpine
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    networks: [web]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 256m
+    depends_on: [frontend]
+
+  frontend:
+    <<: *service
+    build: ./frontend
+    networks: [web, app]
+    cap_drop: [ALL]
+    init: true
+    mem_limit: 512m
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  backend:
+    <<: *backend
+    read_only: true
+    tmpfs: [/tmp]
+    depends_on: &after-migration
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://localhost:8000/api/health', timeout=5)"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  # Searches, scores, resume reading, applications and emails.
+  worker:
+    <<: *backend
+    build:
+      context: ./backend
+      target: worker
+    command: celery -A app.worker.main worker --pool threads --concurrency 8 --loglevel info
+    # Lets the browser keep websites in its own sandbox. Everything else stays as Docker's default.
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./backend/browser-seccomp.json
+    # The sandbox needs this call to be allowed. The app itself cannot use it, as it is not root.
+    cap_add: [SYS_CHROOT]
+    mem_limit: 3g
+    # Time to finish an application that is being sent before an update stops the worker.
+    stop_grace_period: 5m
+    depends_on: *after-migration
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.worker.health"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 3m
+
+  # Wakes the worker every minute. Run only one of these.
+  beat:
+    <<: *backend
+    command: celery -A app.worker.main beat --schedule /tmp/beat
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 512m
+    depends_on: *after-migration
+
+  migrate:
+    <<: *backend
+    command: alembic upgrade head
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    <<: *service
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: jobpilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: jobpilot
+    volumes:
+      - database:/var/lib/postgresql/data
+    networks: [data]
+    mem_limit: 1g
+    stop_grace_period: 1m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobpilot"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    <<: *service
+    image: redis:7-alpine
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDISCLI_AUTH\" --appendonly yes"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - queue:/data
+    networks: [data]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 3s
+      retries: 20
+
+networks:
+  web:
+  app:
+  # No way in or out: only the backend reaches the database and the queue.
+  data:
+    internal: true
+
+volumes:
+  database:
+  files:
+  queue:
+  certificates:

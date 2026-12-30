@@ -8,11 +8,13 @@ from sqlalchemy import delete, update
 
 from app.core.db import SessionLocal
 from app.models import (
+    AuditLog,
     DiscoveryRun,
     EmailDelivery,
     EmailToken,
     Notification,
     Schedule,
+    User,
     UserSession,
 )
 from app.services.applying import agent, automatic, reminders
@@ -141,6 +143,12 @@ def clean_up() -> None:
     with SessionLocal() as db:
         db.execute(delete(UserSession).where(UserSession.expires_at <= now))
         db.execute(delete(EmailToken).where(EmailToken.expires_at <= now))
+        # Whoever typed this address never confirmed it.
+        db.execute(
+            delete(User).where(
+                User.email_verified_at.is_(None), User.created_at < now - timedelta(days=30)
+            )
+        )
         # The log keeps the subject and the status. The text goes after a week.
         db.execute(
             update(EmailDelivery)
@@ -150,6 +158,11 @@ def clean_up() -> None:
             )
             .values(content=None)
         )
-        for table, days in ((EmailDelivery, 180), (Notification, 90), (DiscoveryRun, 180)):
+        for table, days in (
+            (EmailDelivery, 180),
+            (Notification, 90),
+            (DiscoveryRun, 180),
+            (AuditLog, 365),
+        ):
             db.execute(delete(table).where(table.created_at < now - timedelta(days=days)))
         db.commit()

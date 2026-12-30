@@ -1,0 +1,13 @@
+# Certificates come from Let's Encrypt. For DOMAIN=localhost, Caddy makes one of its own.
+# There is no access log on purpose: links from emails carry tokens in the address.
+{$DOMAIN} {
+	request_body {
+		max_size 6MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	# Replaces any X-Forwarded-For that a visitor sends, so the app sees real addresses.
+	reverse_proxy frontend:3000
+}

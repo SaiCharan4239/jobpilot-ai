@@ -1,6 +1,18 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, test as base, type Page } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
+/** Every test also fails when the browser blocks something because of the security headers. */
+export const test = base.extend({
+  page: async ({ page }, run) => {
+    const blocked: string[] = [];
+    page.on("console", (m) => {
+      if (m.text().includes("Content Security Policy")) blocked.push(m.text());
+    });
+    await run(page);
+    expect(blocked).toEqual([]);
+  },
+});
 
 export const PASSWORD = "correct horse battery";
 export const uniqueEmail = (name: string) => `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;

@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { signUp, uniqueEmail } from "./helpers";
+import { expect } from "@playwright/test";
+import { signUp, uniqueEmail, test } from "./helpers";
 
 test("an application is followed from sending to the interview", async ({ page }) => {
   await signUp(page, uniqueEmail("iris"));

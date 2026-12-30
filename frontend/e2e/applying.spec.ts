@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { signUp, uniqueEmail } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { signUp, uniqueEmail, test } from "./helpers";
 
 const ATS = "http://127.0.0.1:8200";
 const run = Math.random().toString(36).slice(2, 8);

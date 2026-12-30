@@ -1,7 +1,5 @@
 # Architecture
 
-Sections marked **planned** describe later phases and do not exist in the code yet.
-
 ## Overview
 
 ```
@@ -14,7 +12,7 @@ Browser ── Next.js (port 3000) ── /api/* ──> FastAPI (port 8000) ─
                                                    ├── Government sponsor registers (GB, NL)
                                                    └── Embedding model (runs in the API process)
 Celery Beat ── every minute ──> Redis ──> Celery worker ── the same services as the API
-planned: Playwright in the worker
+                                              └── Chromium (Playwright), behind a proxy to public addresses only
 ```
 
 The browser talks to one origin. Next.js forwards `/api/*`, so the session cookie is first-party and
@@ -186,6 +184,14 @@ signed Resend webhook, pauses the emails to that address.
 **Without the queue** the API does the work itself, so uploads and searches by hand still work. The Automation
 page says when the worker is not running. Task arguments are ids, never personal data. Work that was
 interrupted can be started again: a resume after 10 minutes, a company lookup after 15 and a search after 30.
+
+**Uploads are read outside the app.** `isolated.py` reads each resume in a process of its own with a limit for time
+and memory. `BodyLimit` refuses large requests before they are read.
+
+**Production is one Compose file.** Caddy is the only container with open ports. It ends HTTPS and sets the visitor's
+address. The database and Redis are in a network without a way out. Containers run without root rights they do not
+need; the worker keeps `SYS_CHROOT`, because the browser's own sandbox cannot start without it. See
+[DEPLOYMENT.md](DEPLOYMENT.md) and [SECURITY.md](SECURITY.md).
 
 ## Database
 

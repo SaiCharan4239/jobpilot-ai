@@ -3,7 +3,7 @@
 A multi-user assistant for job applications. The plan covers profile and resumes, job discovery,
 matching, visa research, tailored resumes, applying, and tracking.
 
-**Status: Phases 1 to 6 of 9 are built.** You can create an account, upload resumes, maintain a
+**Status: version 1.0, all 9 phases are built.** You can create an account, upload resumes, maintain a
 versioned profile and job preferences, follow companies, and search their open jobs. Job boards on
 Greenhouse, Lever, Ashby, SmartRecruiters, Workday, Oracle and iCIMS, Google's job site and most other
 company websites are read on your schedule, and when you ask for it. Sites that do not allow
@@ -96,10 +96,10 @@ cd backend && uv run python -m scripts.export_openapi
 cd ../frontend && npm run types:api
 ```
 
-## Settings
+GitHub runs all of this for every change ([tests.yml](.github/workflows/tests.yml)), and also starts the production files.
 
-[.env.example](.env.example) lists every setting. For production, set `ENVIRONMENT=production` (it
-refuses development-only email and plain HTTP), an `https` `FRONTEND_URL`,
-`TRUSTED_PROXY_HOPS` for your load balancer, managed PostgreSQL and
-Redis, `STORAGE_BACKEND=s3`, and a real email provider. Back up `ENCRYPTION_KEYS` separately: stored
-profiles and files cannot be read without it.
+## Settings and going online
+
+[.env.example](.env.example) lists every setting. [DEPLOYMENT.md](DEPLOYMENT.md) explains how to run JobPilot on a
+server with HTTPS, backups and updates, and [SECURITY.md](SECURITY.md) how data is protected. Keep a copy of
+`ENCRYPTION_KEYS` in a safe place: stored profiles and files cannot be read without it.

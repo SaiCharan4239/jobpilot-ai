@@ -1,0 +1,89 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services: &services
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: { POSTGRES_USER: jobpilot, POSTGRES_PASSWORD: jobpilot, POSTGRES_DB: jobpilot }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U jobpilot" --health-interval 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 3s --health-retries 20
+    defaults:
+      run: { working-directory: backend }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with: { python-version: "3.13" }
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      # Known security problems in the packages. The one left out is in Pillow's ImageMath, which
+      # is not used here, and has no fixed version yet.
+      - run: |
+          uv export --locked --no-dev --no-emit-project --format requirements-txt > /tmp/packages.txt
+          uvx pip-audit -r /tmp/packages.txt --disable-pip --ignore-vuln CVE-2026-137940
+      - run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core fonts-liberation
+      - run: uv run playwright install --with-deps chromium
+      - name: Tests, with a real browser
+        run: |
+          export BROWSER_PATH=$(uv run python -c "from playwright.sync_api import sync_playwright as s; p = s().start(); print(p.chromium.executable_path); p.stop()")
+          uv run pytest -q
+        env: { BROWSER_SANDBOX: "false" }
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services: *services
+    defaults:
+      run: { working-directory: frontend }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - uses: astral-sh/setup-uv@v7
+        with: { python-version: "3.13" }
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: cd ../backend && uv sync --locked
+      - run: npx playwright install --with-deps chromium
+      # One after the other: together they would reach the app's own limit for new accounts.
+      - name: Browser tests, desktop and phone
+        run: |
+          export CHROMIUM_PATH=$(node -p "require('@playwright/test').chromium.executablePath()")
+          export ENCRYPTION_KEYS=$(openssl rand -base64 32 | tr '+/' '-_')
+          npm run test:e2e -- --project desktop
+          npm run test:e2e -- --project phone
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: browser-tests, path: frontend/test-results, retention-days: 7 }
+
+  production-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and start the production stack
+        run: |
+          sudo fuser -k 80/tcp 443/tcp || true   # GitHub's machine has a web server of its own
+          python3 deploy/try.py
